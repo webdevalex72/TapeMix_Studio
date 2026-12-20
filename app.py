@@ -1,11 +1,12 @@
 """
-app.py — локальное веб-приложение для сборки, экспорта и удаления .m3u-плейлистов
+app_2.py — локальное веб-приложение для сборки, экспорта и удаления .m3u-плейлистов
 на базе clean_playlists.py, export_tracklist.py и make_m3u.py.
 
 Запуск:
   pip install fastapi uvicorn mutagen
-  python3 app.py
+  python3 app_2.py
 После запуска откройте http://127.0.0.1:8000
+(при замене основного файла переименуйте в app.py).
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ import re
 import subprocess
 import sys
 import unicodedata
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +60,7 @@ def detect_music_roots() -> list[str]:
 
 
 def resolve_root_or_400(raw_root: str) -> Path:
+    """Проверяет и нормализует корневую папку Music."""
     root = Path(raw_root).expanduser()
     if not raw_root.strip() or not root.exists() or not root.is_dir():
         raise HTTPException(status_code=400, detail=f"Папка Music не найдена: {raw_root}")
@@ -67,6 +68,7 @@ def resolve_root_or_400(raw_root: str) -> Path:
 
 
 def resolve_subdir_or_400(root: Path, rel: str) -> Path:
+    """Проверяет, что подпапка находится внутри root и существует."""
     rel_clean = (rel or "").strip().lstrip("/")
     target = (root / rel_clean).resolve(strict=False)
     if not cp.is_within_root(target, root):
@@ -100,7 +102,11 @@ def norm_compact(s: str) -> str:
 
 
 def strip_trailing_duration(s: str) -> tuple[str, str]:
-    m = re.search(r"\s+(?:\(\s*)?(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*\))?\s*$", s)
+    """Отрезает длительность в конце строки (включая разделители —, –, - и скобки)."""
+    m = re.search(
+        r"(?:\s+[—–-]\s+|\s*[—–]\s*|\s+)(?:\(\s*)?(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*\))?\s*$",
+        s,
+    )
     if m:
         return s[: m.start()].strip(), m.group(1)
     return s.strip(), ""
@@ -121,8 +127,15 @@ def parse_disc_track(raw: str) -> tuple[int | None, int | None]:
 
 
 def sanitize_m3u_filename(raw_name: str) -> str:
+    """Проверяет имя файла плейлиста и приводит расширение к .m3u."""
     name = (raw_name or "").strip()
-    if not name or "/" in name or "\\" in name or name in {".", ".."}:
+    if (
+        not name
+        or "/" in name
+        or "\\" in name
+        or name in {".", ".."}
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
+    ):
         raise HTTPException(status_code=400, detail="Некорректное имя файла плейлиста.")
     if name.startswith("."):
         raise HTTPException(status_code=400, detail="Имя плейлиста не должно начинаться с точки.")
@@ -136,10 +149,11 @@ def sanitize_m3u_filename(raw_name: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Индексация выбранной папки медиатеки
+# Индексация выбранной папки медиатеки и работа с кэшем
 # ---------------------------------------------------------------------------
 
 def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]:
+    """Рекурсивно сканирует выбранную папку и кэширует метаданные треков."""
     target = resolve_subdir_or_400(root, rel)
     cache_key = str(target)
     if not force and cache_key in _SCAN_CACHE:
@@ -172,8 +186,11 @@ def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]
                 has_cue = True
             elif ext in et.AUDIO_EXTS:
                 candidate = current_dir / fname
-                if not candidate.is_symlink() and candidate.is_file():
-                    audio_files.append(candidate)
+                try:
+                    if not candidate.is_symlink() and candidate.is_file():
+                        audio_files.append(candidate)
+                except OSError:
+                    continue
 
         if has_cue and len(audio_files) <= 2 and current_dir != target:
             cue_only_dirs.append(str(current_dir.relative_to(target)).replace(os.sep, "/"))
@@ -184,6 +201,7 @@ def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]
                 continue
             meta, tech, dur = res
             rel_from_target = os.path.relpath(af, start=target).replace(os.sep, "/")
+            rel_from_root = os.path.relpath(af, start=root).replace(os.sep, "/")
             rel_dir = os.path.relpath(current_dir, start=target).replace(os.sep, "/")
             if rel_dir == ".":
                 rel_dir = ""
@@ -197,8 +215,9 @@ def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]
             total_sec += dur
 
             tracks.append({
-                "id": rel_from_target,
+                "id": rel_from_root,
                 "rel_from_target": rel_from_target,
+                "rel_from_root": rel_from_root,
                 "folder": current_dir.name,
                 "rel_dir": rel_dir,
                 "filename": af.name,
@@ -237,6 +256,7 @@ def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]
     )
 
     payload = {
+        "root": str(root),
         "target_dir": str(target),
         "rel": "" if target == root else os.path.relpath(target, start=root).replace(os.sep, "/"),
         "track_count": len(tracks),
@@ -252,7 +272,20 @@ def scan_target_dir(root: Path, rel: str, force: bool = False) -> dict[str, Any]
     return payload
 
 
+def _lookup_cached_duration(root_path: Path, rel_from_root: str) -> float | None:
+    """Ищет длительность трека в кэше строго в рамках указанного root_path."""
+    root_str = str(root_path)
+    for payload in _SCAN_CACHE.values():
+        if payload.get("root") != root_str:
+            continue
+        for t in payload.get("tracks", []):
+            if t.get("rel_from_root") == rel_from_root:
+                return float(t.get("duration_sec", 0.0))
+    return None
+
+
 def public_track(t: dict[str, Any]) -> dict[str, Any]:
+    """Удаляет внутренние служебные поля (с префиксом '_') перед сериализацией."""
     return {k: v for k, v in t.items() if not k.startswith("_")}
 
 
@@ -261,6 +294,7 @@ def public_track(t: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def read_make_m3u_data() -> dict[str, Any]:
+    """Читает DEFAULT_ROOT, SIDE_A и SIDE_B из make_m3u.py без выполнения кода."""
     path = BASE_DIR / "make_m3u.py"
     if not path.is_file():
         return {"exists": False, "default_root": None, "rel_from_root": None, "side_a": [], "side_b": []}
@@ -317,6 +351,7 @@ def read_make_m3u_data() -> dict[str, Any]:
 
 
 def format_tuples_text(rows: list[tuple[str, ...]]) -> str:
+    """Форматирует список кортежей в текст для вставки в поле редактора."""
     out = []
     for r in rows:
         quoted = ", ".join(f'"{x.replace(chr(34), chr(92) + chr(34))}"' for x in r)
@@ -328,9 +363,14 @@ def format_tuples_text(rows: list[tuple[str, ...]]) -> str:
 # Парсер вставленных списков (Python-кортежи, Markdown, J-card, текст)
 # ---------------------------------------------------------------------------
 
-def _make_entry(raw: str, album_hint: str = "", disc_hint: int | None = None,
-                track_hint: int | None = None, title_hint: str = "",
-                artist_hint: str = "") -> dict[str, Any]:
+def _make_entry(
+    raw: str,
+    album_hint: str = "",
+    disc_hint: int | None = None,
+    track_hint: int | None = None,
+    title_hint: str = "",
+    artist_hint: str = "",
+) -> dict[str, Any]:
     return {
         "raw": raw.strip(),
         "album_hint": album_hint.strip(),
@@ -369,7 +409,9 @@ def _try_parse_python_assignments(text: str) -> tuple[list[dict[str, Any]], list
             if len(vals) >= 3:
                 d_no, t_no = parse_disc_track(vals[1])
                 raw = f'("{vals[0]}", "{vals[1]}", "{vals[2]}")'
-                sides[t.id].append(_make_entry(raw, album_hint=vals[0], disc_hint=d_no, track_hint=t_no, title_hint=vals[2]))
+                sides[t.id].append(
+                    _make_entry(raw, album_hint=vals[0], disc_hint=d_no, track_hint=t_no, title_hint=vals[2])
+                )
             elif len(vals) == 2:
                 d_no, t_no = parse_disc_track(vals[0])
                 raw = f'("{vals[0]}", "{vals[1]}")'
@@ -427,7 +469,6 @@ def _parse_md_row(cells: list[str], col_map: dict[str, int] | None, raw_line: st
     if not cells or _is_md_separator(cells):
         return None
 
-    # Убираем пустые крайние ячейки, если строка вида | a | b |
     cleaned = [c.strip() for c in cells]
     # Если явно известны заголовки колонок
     if col_map:
@@ -515,10 +556,8 @@ def parse_single_block(text: str) -> tuple[list[dict[str, Any]], list[dict[str, 
             col_map = None
             continue
 
-        # Пропускаем комментарии/код-заборы
-        if line.startswith(("```", "//", "# ")) and not line.startswith("#"):
-            continue
-        if line.startswith("```"):
+        # Пропускаем блоки кода, комментарии и заголовки Markdown (строки вида '#1 Track' не затрагиваются)
+        if line.startswith(("```", "//", "# ")):
             continue
         if line.startswith(("[SPINE]", "[FRONT]", "Source:", "Chain:", "Tape:", "NR:", "Date:")):
             continue
@@ -563,14 +602,13 @@ def parse_single_block(text: str) -> tuple[list[dict[str, Any]], list[dict[str, 
                     target.append(_make_entry(line, title_hint=strip_trailing_duration(cells[1])[0]))
                 continue
 
-        # 4) Простой текст / J-card: "01. Always You   2:53" или "Always You"
+        # 4) Простой текст / J-card: "01. Always You   2:53", "1. Noise 1 — 4:43" или "Always You"
         cleaned, _ = strip_trailing_duration(line)
         m_num = re.match(r"^(?:(\d+)[-./])?(\d{1,2})[.)\s-]+(.+)$", cleaned)
         if m_num:
             d_no = int(m_num.group(1)) if m_num.group(1) else None
             t_no = int(m_num.group(2))
             rest = m_num.group(3).strip()
-            # Убираем лишний год/итог, если он прилип через пробелы
             rest, _ = strip_trailing_duration(rest)
             target.append(_make_entry(line, disc_hint=d_no, track_hint=t_no, title_hint=rest))
         else:
@@ -661,6 +699,7 @@ def _title_match_score(entry: dict[str, Any], tr: dict[str, Any]) -> float:
 
 
 def match_entry(entry: dict[str, Any], index_tracks: list[dict[str, Any]], row_id: str) -> dict[str, Any]:
+    """Подбирает лучший трек из проиндексированного списка для распознанной строки."""
     scored: list[tuple[float, dict[str, Any]]] = []
     has_album_hint = bool(entry.get("album_hint"))
     has_title_hint = bool(entry.get("title_hint"))
@@ -684,7 +723,7 @@ def match_entry(entry: dict[str, Any], index_tracks: list[dict[str, Any]], row_i
             continue
         scored.append((total, tr))
 
-    scored.sort(key=lambda item: (-item[0], item[1]["year"] or "9999", item[1]["rel_from_target"].lower()))
+    scored.sort(key=lambda item: (-item[0], item[1]["year"] or "9999", item[1]["rel_from_root"].lower()))
     alternatives = [public_track(tr) for _, tr in scored[:8]]
 
     if not scored:
@@ -736,9 +775,11 @@ class ParseMatchRequest(BaseModel):
 
 class SaveM3URequest(BaseModel):
     root: str
-    rel: str
+    rel: str = ""
     filename: str
     track_rels: list[str] = Field(default_factory=list)
+    tracks_from_root: bool = False
+    save_in_common_parent: bool = True
     overwrite: bool = False
 
 
@@ -813,21 +854,24 @@ def api_browse(root: str = Query(...), rel: str = Query("")):
     for p in entries:
         if p.name.startswith("._"):
             continue
-        if p.is_symlink():
-            continue
-        if p.is_dir():
-            if p.name.lower() in cp.SKIP_DIRS:
+        try:
+            if p.is_symlink():
                 continue
-            d_rel = os.path.relpath(p, start=root_path).replace(os.sep, "/")
-            dirs.append({"name": p.name, "rel": d_rel})
-        elif p.is_file():
-            ext = p.suffix.lower()
-            if ext in et.AUDIO_EXTS:
-                has_audio = True
-            elif ext == ".cue":
-                has_cue = True
-            elif p.name.lower() == "tracklists.json":
-                has_json = True
+            if p.is_dir():
+                if p.name.lower() in cp.SKIP_DIRS:
+                    continue
+                d_rel = os.path.relpath(p, start=root_path).replace(os.sep, "/")
+                dirs.append({"name": p.name, "rel": d_rel})
+            elif p.is_file():
+                ext = p.suffix.lower()
+                if ext in et.AUDIO_EXTS:
+                    has_audio = True
+                elif ext == ".cue":
+                    has_cue = True
+                elif p.name.lower() == "tracklists.json":
+                    has_json = True
+        except OSError:
+            continue
 
     return {
         "root": str(root_path),
@@ -872,11 +916,12 @@ def api_export_tracklist(req: ScanRequest):
         capture_output=True,
         text=True,
     )
+    if res.returncode != 0:
+        raise HTTPException(status_code=500, detail=(res.stderr or res.stdout or "Ошибка export_tracklist.py").strip())
+
     json_path = BASE_DIR / "tracklists.json"
     md_path = BASE_DIR / "tracklists.md"
     md_text = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
-    if res.returncode != 0:
-        raise HTTPException(status_code=500, detail=(res.stderr or res.stdout or "Ошибка export_tracklist.py").strip())
     return {
         "ok": True,
         "stdout": res.stdout.strip(),
@@ -942,40 +987,88 @@ def api_save_m3u(req: SaveM3URequest):
         raise HTTPException(status_code=400, detail="Список треков пуст.")
 
     filename = sanitize_m3u_filename(req.filename)
-    out_path = (target / filename).resolve(strict=False)
+    base_dir = root_path if req.tracks_from_root else target
+
+    resolved_audio: list[tuple[Path, str]] = []
+    for rel_item in req.track_rels:
+        item_clean = (rel_item or "").strip().lstrip("/")
+        if not item_clean:
+            raise HTTPException(status_code=400, detail="Пустой путь к аудиофайлу.")
+
+        # Сначала резолвим для проверки выхода за root_path, затем проверяем симлинк на исходном пути
+        raw_audio_path = base_dir / item_clean
+        audio_path = raw_audio_path.resolve(strict=False)
+        if not cp.is_within_root(audio_path, root_path):
+            raise HTTPException(status_code=403, detail=f"Путь к аудиофайлу вне корневой папки: {rel_item}")
+        try:
+            if raw_audio_path.is_symlink() or not audio_path.is_file():
+                raise HTTPException(status_code=400, detail=f"Аудиофайл не найден: {rel_item}")
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=f"Ошибка доступа к аудиофайлу ({rel_item}): {exc}")
+
+        if audio_path.suffix.lower() not in et.AUDIO_EXTS:
+            raise HTTPException(status_code=400, detail=f"Неподдерживаемый формат аудиофайла: {rel_item}")
+
+        rel_from_root = os.path.relpath(audio_path, start=root_path).replace(os.sep, "/")
+        resolved_audio.append((audio_path, rel_from_root))
+
+    # Если все треки внутри target — пишем в target;
+    # если есть треки из других папок — сохраняем в их общую родительскую папку (без ../).
+    all_inside_target = all(cp.is_within_root(p, target) for p, _ in resolved_audio)
+    if req.save_in_common_parent and not all_inside_target:
+        try:
+            common_dir = Path(os.path.commonpath([str(p.parent) for p, _ in resolved_audio])).resolve()
+            save_dir = (
+                common_dir
+                if cp.is_within_root(common_dir, root_path) and common_dir.is_dir()
+                else root_path
+            )
+        except ValueError:
+            save_dir = root_path
+    else:
+        save_dir = target
+
+    raw_out_path = save_dir / filename
+    out_path = raw_out_path.resolve(strict=False)
     if not cp.is_within_root(out_path, root_path):
         raise HTTPException(status_code=403, detail="Недопустимый путь сохранения.")
-    if out_path.exists() and not req.overwrite:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Файл «{filename}» уже существует в этой папке. Подтвердите перезапись.",
-        )
+    try:
+        if raw_out_path.is_symlink():
+            raise HTTPException(status_code=403, detail=f"Нельзя перезаписать симлинк «{filename}».")
+        if out_path.exists() and not req.overwrite:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Файл «{filename}» уже существует в «{save_dir}». Подтвердите перезапись.",
+            )
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Ошибка проверки пути сохранения: {exc}")
 
     lines: list[str] = []
     total_sec = 0.0
-    scanned = scan_target_dir(root_path, req.rel, force=False)
-    dur_map = {t["rel_from_target"]: t["duration_sec"] for t in scanned["tracks"]}
-
-    for rel_item in req.track_rels:
-        item_clean = (rel_item or "").strip().lstrip("/")
-        audio_path = (target / item_clean).resolve(strict=False)
-        if not cp.is_within_root(audio_path, root_path) or not audio_path.is_file() or audio_path.is_symlink():
-            raise HTTPException(status_code=400, detail=f"Аудиофайл не найден: {rel_item}")
+    for audio_path, rel_from_root in resolved_audio:
         rel_line = os.path.relpath(audio_path, start=out_path.parent).replace(os.sep, "/")
         lines.append(rel_line)
-        total_sec += dur_map.get(item_clean, 0.0)
+        dur = _lookup_cached_duration(root_path, rel_from_root)
+        if dur is None:
+            res = et.read_audio_file(audio_path)
+            dur = res[2] if res else 0.0
+        total_sec += dur
 
-    # Пишем чистый UTF-8 (LF) без #EXTM3U и без файлов тишины — как в проверенном make_m3u.py
+    # Пишем чистый UTF-8 (LF) без #EXTM3U и без файлов тишины — для Keenetic Giga MiniDLNA / Pioneer N-50A
     try:
         with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(lines) + "\n")
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Ошибка записи файла: {exc}")
 
+    save_rel = "" if save_dir == root_path else os.path.relpath(save_dir, start=root_path).replace(os.sep, "/")
     return {
         "ok": True,
         "path": str(out_path),
         "filename": filename,
+        "save_dir": str(save_dir),
+        "save_rel": save_rel,
+        "moved_to_common_parent": save_dir != target,
         "track_count": len(lines),
         "total_sec": round(total_sec, 2),
         "total_duration": et.fmt_time(total_sec),
@@ -1026,10 +1119,12 @@ def api_playlists_scan(req: PlaylistScanRequest):
 @app.post("/api/playlists/preview")
 def api_playlists_preview(req: PlaylistPreviewRequest):
     root_path = resolve_root_or_400(req.root)
-    target = (root_path / req.rel_path.lstrip("/")).resolve(strict=False)
+    rel_clean = (req.rel_path or "").strip().lstrip("/")
+    raw_target = root_path / rel_clean
+    target = raw_target.resolve(strict=False)
     if not cp.is_within_root(target, root_path):
         raise HTTPException(status_code=403, detail="Путь вне корневой папки Music.")
-    if not target.is_file() or target.is_symlink():
+    if raw_target.is_symlink() or not target.is_file():
         raise HTTPException(status_code=404, detail="Файл плейлиста не найден.")
     if target.suffix.lower() not in cp.DEFAULT_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Неподдерживаемое расширение файла.")
@@ -1041,7 +1136,7 @@ def api_playlists_preview(req: PlaylistPreviewRequest):
         raise HTTPException(status_code=500, detail=f"Ошибка чтения файла: {exc}")
 
     return {
-        "rel_path": req.rel_path.lstrip("/"),
+        "rel_path": rel_clean,
         "name": target.name,
         "content": content,
         "truncated": truncated,
@@ -1061,15 +1156,19 @@ def api_playlists_delete(req: PlaylistDeleteRequest):
     errors: list[dict[str, str]] = []
 
     for rel_item in req.rel_paths:
-        rel_clean = rel_item.lstrip("/")
-        target = (root_path / rel_clean).resolve(strict=False)
+        rel_clean = (rel_item or "").strip().lstrip("/")
+        if not rel_clean:
+            errors.append({"rel_path": rel_item, "error": "Пустой путь."})
+            continue
+        raw_target = root_path / rel_clean
+        target = raw_target.resolve(strict=False)
         if not cp.is_within_root(target, root_path):
             errors.append({"rel_path": rel_clean, "error": "Путь вне корневой папки."})
             continue
         if target.suffix.lower() not in cp.DEFAULT_EXTENSIONS:
             errors.append({"rel_path": rel_clean, "error": "Расширение не относится к плейлистам."})
             continue
-        if target.is_symlink() or not target.is_file():
+        if raw_target.is_symlink() or not target.is_file():
             errors.append({"rel_path": rel_clean, "error": "Файл не найден или является симлинком."})
             continue
 

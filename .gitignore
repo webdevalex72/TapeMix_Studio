@@ -1,6 +1,6 @@
 # Generated tracklists and playlists
-tracklists.md
-tracklists.json
+tracklists-*.md
+tracklists-*.json
 *.m3u
 *.m3u8
 
@@ -45,3 +45,5 @@ desktop.ini
 # Logs & temporary files
 *.log
 *.tmp
+
+pyrefly.toml

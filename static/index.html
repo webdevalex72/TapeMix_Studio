@@ -877,8 +877,8 @@
             <div class="card">
                 <div class="toolbar">
                     <div class="toolbar-group">
-                        <input type="text" id="libSearch" placeholder="Поиск по названию, альбому, году..."
-                            style="width:270px;" />
+                        <input type="text" id="libSearch" placeholder="Поиск по названию, артисту, альбому, году..."
+                            style="width:290px;" />
                         <select id="libAlbumFilter" style="max-width:290px;">
                             <option value="">Все альбомы / папки</option>
                         </select>
@@ -1083,6 +1083,11 @@
                     .replace(/'/g, "&#39;");
             }
 
+            // Глобальный ключ файла относительно корня Music (с fallback на rel_from_target)
+            function trackKey(t) {
+                return t?.rel_from_root || t?.rel_from_target || "";
+            }
+
             function fmtTime(sec) {
                 const total = Math.max(0, Math.round(sec || 0));
                 const h = Math.floor(total / 3600);
@@ -1182,6 +1187,7 @@
             function sanitizeFilenamePart(name) {
                 return String(name || "")
                     .replace(/[\\/:*?"<>|]/g, " ")
+                    .replace(/\s+,/g, ",")
                     .replace(/\s+/g, " ")
                     .trim();
             }
@@ -1322,10 +1328,11 @@
                     const prev = sel.value;
                     sel.innerHTML = `<option value="">Все альбомы / папки (${albumSet.length})</option>` +
                         albumSet.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
-                    sel.value = prev;
+                    sel.value = albumSet.includes(prev) ? prev : "";
 
                     renderLibrary();
                     syncAutoFilenames();
+                    renderSides();
                     savePrefs();
                 } catch (err) {
                     $("libMetaLine").textContent = `Ошибка: ${err.message}`;
@@ -1340,9 +1347,10 @@
                     if (albumFilter && (t.rel_dir || t.album) !== albumFilter) return false;
                     if (!q) return true;
                     return (
-                        t.title.toLowerCase().includes(q) ||
-                        t.album.toLowerCase().includes(q) ||
-                        t.folder.toLowerCase().includes(q) ||
+                        (t.title || "").toLowerCase().includes(q) ||
+                        (t.artist || "").toLowerCase().includes(q) ||
+                        (t.album || "").toLowerCase().includes(q) ||
+                        (t.folder || "").toLowerCase().includes(q) ||
                         (t.year || "").includes(q)
                     );
                 });
@@ -1360,7 +1368,7 @@
                     tr.innerHTML = `
         <td class="mono">${esc(num)}</td>
         <td><strong>${esc(t.title)}</strong></td>
-        <td style="color:var(--muted);">${esc(t.album)}</td>
+        <td style="color:var(--muted);" title="${esc(trackKey(t))}">${esc(t.album)}</td>
         <td class="mono">${esc(t.year || "–")}</td>
         <td class="mono">${esc(t.duration)}</td>
         <td class="mono" style="font-size:11px;color:var(--muted);">${esc(t.format)}${t.bitrate_kbps ? ` · ${t.bitrate_kbps}k` : ""}</td>
@@ -1404,12 +1412,12 @@
                 const all = [...state.sideA, ...state.sideB];
                 for (const r of all) {
                     if (!r.track) continue;
-                    const fp = r.track.rel_from_target;
+                    const fp = trackKey(r.track);
                     const tk = normTitleKey(r.track.title);
                     const ck = coreTitleKey(r.track.title);
-                    byFile.set(fp, (byFile.get(fp) || 0) + 1);
-                    byTitle.set(tk, (byTitle.get(tk) || 0) + 1);
-                    byCore.set(ck, (byCore.get(ck) || 0) + 1);
+                    if (fp) byFile.set(fp, (byFile.get(fp) || 0) + 1);
+                    if (tk) byTitle.set(tk, (byTitle.get(tk) || 0) + 1);
+                    if (ck) byCore.set(ck, (byCore.get(ck) || 0) + 1);
                 }
                 return { byFile, byTitle, byCore };
             }
@@ -1453,9 +1461,12 @@
                     let dupBadge = "";
                     let hasHardDup = false;
                     if (tr) {
-                        const fc = dups.byFile.get(tr.rel_from_target) || 0;
-                        const tc = dups.byTitle.get(normTitleKey(tr.title)) || 0;
-                        const cc = dups.byCore.get(coreTitleKey(tr.title)) || 0;
+                        const fp = trackKey(tr);
+                        const tk = normTitleKey(tr.title);
+                        const ck = coreTitleKey(tr.title);
+                        const fc = fp ? (dups.byFile.get(fp) || 0) : 0;
+                        const tc = tk ? (dups.byTitle.get(tk) || 0) : 0;
+                        const cc = ck ? (dups.byCore.get(ck) || 0) : 0;
                         if (fc > 1) { dupBadge = `<span class="badge err">Дубль файла</span>`; hasHardDup = true; }
                         else if (tc > 1) { dupBadge = `<span class="badge err">Дубль названия</span>`; hasHardDup = true; }
                         else if (cc > 1) { dupBadge = `<span class="badge warn">Похожее название</span>`; }
@@ -1475,7 +1486,7 @@
                         const brWarn = tr.bitrate_kbps >= 1000 ? ` · <span style="color:var(--warn);">${tr.bitrate_kbps} kbps</span>` : (tr.bitrate_kbps ? ` · ${tr.bitrate_kbps} kbps` : "");
                         mainHtml = `
           <div class="t-title"><span>${esc(tr.title)}</span>${statusBadge}${dupBadge}</div>
-          <div class="t-sub">${esc(tr.album)}${tr.year ? ` (${esc(tr.year)})` : ""} · №${esc(tNum)} · ${esc(tr.format)}${brWarn}</div>
+          <div class="t-sub" title="${esc(trackKey(tr))}">${esc(tr.album)}${tr.year ? ` (${esc(tr.year)})` : ""} · №${esc(tNum)} · ${esc(tr.format)}${brWarn}</div>
         `;
                     } else {
                         mainHtml = `
@@ -1499,17 +1510,20 @@
                         const pool = candidates.length ? candidates : state.library;
                         for (const c of pool) {
                             const opt = document.createElement("option");
-                            opt.value = c.rel_from_target;
+                            const cKey = trackKey(c);
+                            opt.value = cKey;
                             const tn = c.disc_raw ? `${c.disc_raw}-${c.track_raw || ""}` : (c.track_raw || "–");
                             opt.textContent = `${c.title} — ${c.album}${c.year ? ` (${c.year})` : ""} [№${tn}, ${c.duration}]`;
-                            if (tr && c.rel_from_target === tr.rel_from_target) opt.selected = true;
+                            if (tr && cKey === trackKey(tr)) opt.selected = true;
                             sel.appendChild(opt);
                         }
                         sel.addEventListener("change", () => {
-                            const chosen = state.library.find((x) => x.rel_from_target === sel.value);
+                            const chosen = pool.find((x) => trackKey(x) === sel.value)
+                                || state.library.find((x) => trackKey(x) === sel.value);
                             if (chosen) {
                                 row.track = chosen;
                                 row.status = "exact";
+                                syncAutoFilenames();
                                 renderSides();
                             }
                         });
@@ -1540,10 +1554,12 @@
                     el.querySelector('[data-act="move"]').addEventListener("click", () => {
                         const [item] = rows.splice(idx, 1);
                         (sideKey === "A" ? state.sideB : state.sideA).push(item);
+                        syncAutoFilenames();
                         renderSides();
                     });
                     el.querySelector('[data-act="del"]').addEventListener("click", () => {
                         rows.splice(idx, 1);
+                        syncAutoFilenames();
                         renderSides();
                     });
 
@@ -1624,11 +1640,15 @@
             }
 
             async function saveSide(sideKey, forceOverwrite = false) {
+                if (!state.root) {
+                    toast("Папка Music не найдена.", "err");
+                    return false;
+                }
                 const rows = sideKey === "A" ? state.sideA : state.sideB;
                 const fileInput = $(sideKey === "A" ? "fileA" : "fileB");
                 const filename = (fileInput.value.trim() || buildSideFilename(sideKey, rows));
                 fileInput.value = filename;
-                const missing = rows.filter((r) => !r.track);
+                const missing = rows.filter((r) => !r.track || !trackKey(r.track));
                 if (!rows.length) {
                     toast(`Сторона ${sideKey} пуста.`, "err");
                     return false;
@@ -1637,20 +1657,37 @@
                     toast(`На стороне ${sideKey} есть ненайденные треки (${missing.length}). Уточните или удалите их.`, "err");
                     return false;
                 }
-                const trackRels = rows.map((r) => r.track.rel_from_target);
+                const trackRels = rows.map((r) => trackKey(r.track));
+                const tracksFromRoot = rows.every((r) => Boolean(r.track?.rel_from_root));
                 try {
                     const res = await api("/api/save-m3u", {
                         method: "POST",
-                        body: JSON.stringify({ root: state.root, rel: state.rel, filename, track_rels: trackRels, overwrite: forceOverwrite }),
+                        body: JSON.stringify({
+                            root: state.root,
+                            rel: state.rel,
+                            filename,
+                            track_rels: trackRels,
+                            tracks_from_root: tracksFromRoot,
+                            save_in_common_parent: true,
+                            overwrite: forceOverwrite,
+                        }),
                     });
+                    if (res.filename) fileInput.value = res.filename;
                     savePrefs();
-                    toast(`Сохранено: ${res.filename} (${res.track_count} треков, ${res.total_duration}). Если Pioneer N-50A не обновил список — перезапустите Media Server на Keenetic.`, "ok");
+                    const savedTarget = res.save_rel
+                        ? `${res.save_rel}/${res.filename}`
+                        : (res.path || res.filename);
+                    const movedNote = res.moved_to_common_parent ? " (в общую родительскую папку)" : "";
+                    toast(
+                        `Сохранено: ${savedTarget}${movedNote} (${res.track_count} треков, ${res.total_duration}). Если Pioneer N-50A не обновил список — перезапустите Media Server на Keenetic.`,
+                        "ok"
+                    );
                     return true;
                 } catch (err) {
                     if (err.status === 409 && !forceOverwrite) {
                         askConfirm(
                             "Файл уже существует",
-                            `<p>Перезаписать существующий плейлист <code>${esc(filename)}</code>?</p>`,
+                            `<p>${esc(err.message || `Перезаписать существующий плейлист «${filename}»?`)}</p>`,
                             "Перезаписать",
                             async () => { await saveSide(sideKey, true); },
                             false
@@ -1924,16 +1961,29 @@
                 $("btnSaveA").addEventListener("click", () => saveSide("A"));
                 $("btnSaveB").addEventListener("click", () => saveSide("B"));
                 $("btnSaveBoth").addEventListener("click", async () => {
-                    const okA = await saveSide("A");
-                    if (okA && state.sideB.length) await saveSide("B");
+                    if (!state.sideA.length && !state.sideB.length) {
+                        toast("Обе стороны пусты.", "err");
+                        return;
+                    }
+                    if (state.sideA.length) {
+                        const okA = await saveSide("A");
+                        if (!okA) return;
+                    }
+                    if (state.sideB.length) {
+                        await saveSide("B");
+                    }
                 });
 
                 $("btnJCard").addEventListener("click", () => { buildJCardText(); openModal("jcardModal"); });
                 $("jcardArtist").addEventListener("input", buildJCardText);
                 $("jcardSubtitle").addEventListener("input", buildJCardText);
                 $("btnCopyJCard").addEventListener("click", async () => {
-                    await navigator.clipboard.writeText($("jcardOutput").textContent);
-                    toast("Текст J-card скопирован в буфер обмена.", "ok");
+                    try {
+                        await navigator.clipboard.writeText($("jcardOutput").textContent);
+                        toast("Текст J-card скопирован в буфер обмена.", "ok");
+                    } catch (err) {
+                        toast(`Не удалось скопировать: ${err.message}`, "err");
+                    }
                 });
 
                 $("libSearch").addEventListener("input", renderLibrary);
@@ -1954,8 +2004,12 @@
                 });
                 $("btnCopyMd").addEventListener("click", async () => {
                     if (!state.lastMd) return;
-                    await navigator.clipboard.writeText(state.lastMd);
-                    toast("Содержимое tracklists.md скопировано.", "ok");
+                    try {
+                        await navigator.clipboard.writeText(state.lastMd);
+                        toast("Содержимое tracklists.md скопировано.", "ok");
+                    } catch (err) {
+                        toast(`Не удалось скопировать: ${err.message}`, "err");
+                    }
                 });
 
                 $("btnScanPlaylists").addEventListener("click", scanPlaylists);
