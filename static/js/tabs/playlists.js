@@ -1,10 +1,98 @@
 // static/js/tabs/playlists.js
-// Вкладка «Плейлисты»: сканирование, предпросмотр и безопасное удаление через clean_playlists.py.
+// Вкладка «Плейлисты»: сканирование, статус MiniDLNA, предпросмотр и безопасное удаление.
 
 import { api } from "../services/api.js";
 import { $, esc } from "../ui/dom.js";
 import { askConfirm, openModal } from "../ui/modal.js";
 import { toast } from "../ui/toast.js";
+
+/**
+ * Форматирует Unix epoch (секунды) в локальную дату/время браузера.
+ * @param {number | null | undefined} ts
+ * @returns {string}
+ */
+function formatDlnaTimestamp(ts) {
+    if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return "";
+    try {
+        return new Date(ts * 1000).toLocaleString("ru-RU");
+    } catch (_) {
+        return "";
+    }
+}
+
+/**
+ * Формирует подробную tooltip-подсказку для бейджа DLNA.
+ * @param {object | null | undefined} dlna
+ * @returns {string}
+ */
+function buildDlnaTooltip(dlna) {
+    if (!dlna || dlna.state === "unavailable") {
+        return "База .dlna_files.db не найдена в корне Music или недоступна для чтения.";
+    }
+    const parts = [];
+    const when = formatDlnaTimestamp(dlna.timestamp);
+
+    if (dlna.state === "indexed_ok") {
+        parts.push(`Виден в MiniDLNA (${dlna.found}/${dlna.items} треков) — готов к запуску на Pioneer N-50A.`);
+    } else if (dlna.state === "partial") {
+        parts.push(`MiniDLNA нашёл не все треки (${dlna.found}/${dlna.items}). Проверьте пути внутри .m3u или .cue.`);
+    } else if (dlna.state === "stale") {
+        parts.push("Файл изменён после последней индексации MiniDLNA — перезапустите Media Server на Keenetic.");
+        if (typeof dlna.items === "number" && typeof dlna.found === "number" && dlna.found < dlna.items) {
+            parts.push(`Прошлый индекс: ${dlna.found}/${dlna.items}.`);
+        }
+    } else if (dlna.state === "missing") {
+        parts.push("Плейлист ещё не проиндексирован MiniDLNA — перезапустите Media Server на Keenetic.");
+    }
+
+    if (when) parts.push(`Индексирован: ${when}.`);
+    if (dlna.has_amp_escape) {
+        parts.push("Внимание: MiniDLNA экранирует '&' как '&amp;amp;' в названии на Pioneer N-50A — лучше заменить на 'and', '+' или 'x'.");
+    }
+    return parts.join(" ");
+}
+
+/**
+ * Возвращает HTML-бейдж статуса готовности плейлиста для Pioneer N-50A.
+ * @param {object | null | undefined} dlna
+ * @returns {string}
+ */
+function formatDlnaBadge(dlna) {
+    const tip = esc(buildDlnaTooltip(dlna));
+    if (!dlna || dlna.state === "unavailable") {
+        return `<span class="badge" style="color:var(--muted);" title="${tip}">DLNA н/д</span>`;
+    }
+    const ampMark = dlna.has_amp_escape ? " ⚠" : "";
+    if (dlna.state === "indexed_ok") {
+        return `<span class="badge ok" title="${tip}">DLNA ${dlna.found}/${dlna.items}${ampMark}</span>`;
+    }
+    if (dlna.state === "partial") {
+        const cls = !dlna.items || !dlna.found ? "err" : "warn";
+        return `<span class="badge ${cls}" title="${tip}">DLNA ${dlna.found}/${dlna.items}${ampMark}</span>`;
+    }
+    if (dlna.state === "stale") {
+        return `<span class="badge warn" title="${tip}">DLNA устарел${ampMark}</span>`;
+    }
+    return `<span class="badge warn" title="${tip}">Нет в DLNA</span>`;
+}
+
+/**
+ * Подсчитывает сводку статусов DLNA прямо по текущему списку плейлистов.
+ * @param {Array<object>} playlists
+ * @returns {{ hasAnyDlna: boolean, counts: Record<string, number> }}
+ */
+function summarizeDlna(playlists) {
+    const counts = { indexed_ok: 0, partial: 0, stale: 0, missing: 0, unavailable: 0 };
+    let hasAnyDlna = false;
+    for (const p of playlists) {
+        const st = p?.dlna?.state;
+        if (!st) continue;
+        hasAnyDlna = true;
+        if (st in counts) counts[st] += 1;
+        else counts.unavailable += 1;
+    }
+    return { hasAnyDlna, counts };
+}
 
 /**
  * Инициализирует вкладку управления найденными файлами плейлистов.
@@ -78,11 +166,30 @@ export function initPlaylistsTab({ store }) {
             return;
         }
         if (countPill) countPill.textContent = String(state.playlists.length);
-        if (summaryEl) {
-            summaryEl.textContent =
-                `Область: ${state.playlistScanMeta.scanDir} · ` +
-                `Найдено файлов: ${state.playlists.length} (${state.playlistScanMeta.totalSize})`;
+        if (!summaryEl) return;
+
+        let dlnaNote = "";
+        if (state.playlists.length) {
+            const { hasAnyDlna, counts } = summarizeDlna(state.playlists);
+            if (hasAnyDlna) {
+                if (counts.unavailable === state.playlists.length) {
+                    dlnaNote = " · DLNA: н/д";
+                } else {
+                    const parts = [];
+                    if (counts.indexed_ok) parts.push(`OK: ${counts.indexed_ok}`);
+                    if (counts.partial) parts.push(`неполных: ${counts.partial}`);
+                    if (counts.stale) parts.push(`устарело: ${counts.stale}`);
+                    if (counts.missing) parts.push(`нет в DLNA: ${counts.missing}`);
+                    if (counts.unavailable) parts.push(`н/д: ${counts.unavailable}`);
+                    if (parts.length) dlnaNote = ` · DLNA — ${parts.join(", ")}`;
+                }
+            }
         }
+
+        summaryEl.textContent =
+            `Область: ${state.playlistScanMeta.scanDir} · ` +
+            `Найдено файлов: ${state.playlists.length} (${state.playlistScanMeta.totalSize})` +
+            dlnaNote;
     }
 
     /**
@@ -96,7 +203,7 @@ export function initPlaylistsTab({ store }) {
             const text = state.playlistScanMeta
                 ? "Файлы плейлистов не найдены."
                 : "Сканирование ещё не запускалось.";
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:22px;">${text}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:22px;">${text}</td></tr>`;
             syncSelectionUI(state);
             return;
         }
@@ -116,6 +223,7 @@ export function initPlaylistsTab({ store }) {
                 <td class="mono">${esc(p.size)}</td>
                 <td class="mono" style="color:var(--muted);">${esc(p.mtime)}</td>
                 <td>${adBadge}</td>
+                <td>${formatDlnaBadge(p.dlna)}</td>
                 <td class="actions">
                     <button class="sm" data-act="prev">Просмотр</button>
                     <button class="sm danger" data-act="del">Удалить</button>

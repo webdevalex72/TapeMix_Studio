@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from backend.application.ports import (
+    DlnaPlaylistIndexPort,
     MusicRootPort,
     PlaylistDeleteError,
     PlaylistDeleteResult,
@@ -14,18 +16,42 @@ from backend.application.ports import (
     PlaylistScanResult,
 )
 from backend.domain.errors import ValidationError
+from backend.domain.models import (
+    DlnaPlaylistEntry,
+    DlnaScanSummary,
+    PlaylistInfo,
+    classify_dlna_playlist_status,
+    normalize_dlna_rel_path,
+)
+
+
+def _build_casefold_lookup(
+    dlna_map: dict[str, DlnaPlaylistEntry],
+) -> dict[str, DlnaPlaylistEntry | None]:
+    """Строит регистронезависимый индекс с защитой от неоднозначных коллизий."""
+    lookup: dict[str, DlnaPlaylistEntry | None] = {}
+    for key, entry in dlna_map.items():
+        cf = key.casefold()
+        if cf in lookup:
+            lookup[cf] = None
+        else:
+            lookup[cf] = entry
+    return lookup
 
 
 class ScanPlaylists:
-    """Находит существующие файлы плейлистов внутри корня Music или подпапки."""
+    """Находит существующие файлы плейлистов внутри корня Music и сверяет их с MiniDLNA."""
 
     def __init__(
         self,
         roots: MusicRootPort,
         playlists: PlaylistRepositoryPort,
+        *,
+        dlna_index: DlnaPlaylistIndexPort | None = None,
     ) -> None:
         self._roots = roots
         self._playlists = playlists
+        self._dlna_index = dlna_index
 
     def execute(
         self,
@@ -40,7 +66,60 @@ class ScanPlaylists:
         exts = self._playlists.normalize_extensions(extensions)
         if not exts:
             raise ValidationError("Не выбрано ни одного расширения плейлиста.")
-        return self._playlists.scan(root_path, scan_dir, exts)
+
+        scan = self._playlists.scan(root_path, scan_dir, exts)
+        if self._dlna_index is None:
+            return scan
+
+        dlna_map = self._dlna_index.load_playlists(root_path)
+        dlna_available = dlna_map is not None
+        casefold_map = _build_casefold_lookup(dlna_map) if dlna_map is not None else {}
+
+        counts = {
+            "indexed_ok": 0,
+            "partial": 0,
+            "stale": 0,
+            "missing": 0,
+            "unavailable": 0,
+        }
+        enriched_items: list[PlaylistInfo] = []
+
+        for item in scan.items:
+            if dlna_map is not None:
+                key = normalize_dlna_rel_path(item.rel_path)
+                entry = dlna_map.get(key)
+                if entry is None:
+                    entry = casefold_map.get(key.casefold())
+                file_mtime = (
+                    self._dlna_index.get_file_mtime(root_path, item.rel_path)
+                    if entry is not None
+                    else None
+                )
+                status = classify_dlna_playlist_status(
+                    entry,
+                    dlna_available=True,
+                    file_mtime=file_mtime,
+                )
+            else:
+                status = classify_dlna_playlist_status(None, dlna_available=False)
+
+            counts[status.state] += 1
+            enriched_items.append(replace(item, dlna=status))
+
+        summary = DlnaScanSummary(
+            available=dlna_available,
+            indexed_ok=counts["indexed_ok"],
+            partial=counts["partial"],
+            stale=counts["stale"],
+            missing=counts["missing"],
+            unavailable=counts["unavailable"],
+        )
+        return replace(
+            scan,
+            items=tuple(enriched_items),
+            dlna_available=dlna_available,
+            dlna_summary=summary,
+        )
 
 
 class PreviewPlaylist:

@@ -18,11 +18,18 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
 # Возможный статус сопоставления строки из вставленного списка с реальным файлом.
 MatchStatus = Literal["exact", "ambiguous", "not_found"]
+
+# Возможный статус индексации плейлиста в базе MiniDLNA на Keenetic.
+DlnaState = Literal["indexed_ok", "partial", "stale", "missing", "unavailable"]
+
+# Допуск при сравнении Unix timestamp MiniDLNA и st_mtime файла на SMB-шаре.
+DLNA_MTIME_TOLERANCE_SEC = 2.0
 
 
 @dataclass(frozen=True)
@@ -195,6 +202,97 @@ class LibraryScanResult:
 
 
 @dataclass(frozen=True)
+class DlnaPlaylistEntry:
+    """Сырая запись о плейлисте из таблицы PLAYLISTS базы MiniDLNA (.dlna_files.db)."""
+
+    rel_path: str
+    name: str
+    items: int
+    found: int
+    timestamp: float | None
+
+
+@dataclass(frozen=True)
+class DlnaPlaylistStatus:
+    """Итоговый статус готовности плейлиста для отображения на Pioneer N-50A."""
+
+    state: DlnaState
+    items: int | None = None
+    found: int | None = None
+    timestamp: float | None = None
+    dlna_name: str = ""
+    has_amp_escape: bool = False
+
+
+@dataclass(frozen=True)
+class DlnaScanSummary:
+    """Сводные счётчики проверки плейлистов в индексе MiniDLNA."""
+
+    available: bool
+    indexed_ok: int = 0
+    partial: int = 0
+    stale: int = 0
+    missing: int = 0
+    unavailable: int = 0
+
+
+def normalize_dlna_rel_path(rel_path: str) -> str:
+    """
+    Приводит относительный путь плейлиста к ключу сопоставления:
+    заменяет `\\` на `/`, убирает крайние `/` и нормализует Unicode в NFC (macOS NFD -> NFC).
+    Внутренние пробелы в именах папок и файлов НЕ схлопываются.
+    """
+    normalized = rel_path.replace("\\", "/").strip("/")
+    return unicodedata.normalize("NFC", normalized)
+
+
+def classify_dlna_playlist_status(
+    entry: DlnaPlaylistEntry | None,
+    *,
+    dlna_available: bool,
+    file_mtime: float | None = None,
+    tolerance_sec: float = DLNA_MTIME_TOLERANCE_SEC,
+) -> DlnaPlaylistStatus:
+    """
+    Чистая функция классификации статуса плейлиста по записи MiniDLNA и mtime файла.
+
+    Приоритет проверок:
+      1. `unavailable` — индекс `.dlna_files.db` отсутствует или недоступен для чтения.
+      2. `missing`     — файла ещё нет в таблице `PLAYLISTS`.
+      3. `stale`       — файл перезаписан после последней индексации (`timestamp < mtime - tolerance`),
+                         при этом `items`/`found` из прошлого индекса сохраняются для подсказки.
+      4. `partial`     — `items <= 0` или `found < items`.
+      5. `indexed_ok`  — все треки найдены и индекс актуален.
+    """
+    if not dlna_available:
+        return DlnaPlaylistStatus(state="unavailable")
+    if entry is None:
+        return DlnaPlaylistStatus(state="missing")
+
+    has_amp_escape = "&amp;" in entry.name.lower()
+    is_stale = (
+        file_mtime is not None
+        and entry.timestamp is not None
+        and entry.timestamp < file_mtime - tolerance_sec
+    )
+    if is_stale:
+        state: DlnaState = "stale"
+    elif entry.items <= 0 or entry.found < entry.items:
+        state = "partial"
+    else:
+        state = "indexed_ok"
+
+    return DlnaPlaylistStatus(
+        state=state,
+        items=entry.items,
+        found=entry.found,
+        timestamp=entry.timestamp,
+        dlna_name=entry.name,
+        has_amp_escape=has_amp_escape,
+    )
+
+
+@dataclass(frozen=True)
 class PlaylistInfo:
     """Краткая карточка существующего файла плейлиста (для вкладки «Плейлисты»)."""
 
@@ -206,6 +304,7 @@ class PlaylistInfo:
     mtime: str
     entry_count: int | None
     has_appledouble: bool
+    dlna: DlnaPlaylistStatus | None = None
 
 
 @dataclass(frozen=True)

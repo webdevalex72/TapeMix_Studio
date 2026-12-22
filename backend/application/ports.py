@@ -19,6 +19,8 @@ from typing import Literal, Protocol
 from backend.domain.models import (
     CatalogStatus,
     CatalogTrack,
+    DlnaPlaylistEntry,
+    DlnaScanSummary,
     FolderListing,
     LibraryScanResult,
     MatchResult,
@@ -126,6 +128,8 @@ class PlaylistScanResult:
     total_bytes: int
     total_size: str
     items: tuple[PlaylistInfo, ...]
+    dlna_available: bool = False
+    dlna_summary: DlnaScanSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +142,10 @@ class PlaylistPreviewResult:
     truncated: bool
     size: str
     entry_count: int | None
+
+    def delete_one(self, root: Path, rel_path: str) -> PlaylistDeleteOutcome:
+        """Безопасно удаляет один файл плейлиста и его AppleDouble-спутник (если есть)."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -320,6 +328,17 @@ class PlaylistRepositoryPort(Protocol):
 
     def delete_one(self, root: Path, rel_path: str) -> PlaylistDeleteOutcome:
         """Безопасно удаляет один файл плейлиста и его AppleDouble-спутник (если есть)."""
+        ...
+
+class DlnaPlaylistIndexPort(Protocol):
+    """Узкий контракт read-only чтения таблицы PLAYLISTS из индекса MiniDLNA."""
+
+    def load_playlists(self, root: Path) -> dict[str, DlnaPlaylistEntry] | None:
+        """Возвращает карту `normalized_rel_path -> DlnaPlaylistEntry` или `None`, если индекс недоступен."""
+        ...
+
+    def get_file_mtime(self, root: Path, rel_path: str) -> float | None:
+        """Возвращает Unix mtime файла плейлиста в пределах root (или `None`, если недоступен)."""
         ...
 
 

@@ -257,6 +257,12 @@ def serialize_playlist_scan(result: PlaylistScanResult) -> dict[str, Any]:
         "count": result.count,
         "total_bytes": result.total_bytes,
         "total_size": result.total_size,
+        "dlna_available": result.dlna_available,
+        "dlna_summary": (
+            asdict(result.dlna_summary)
+            if result.dlna_summary is not None
+            else None
+        ),
         "items": [asdict(item) for item in result.items],
     }
 

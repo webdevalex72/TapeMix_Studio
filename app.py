@@ -40,6 +40,7 @@ from backend.adapters.outbound import (
     SqliteCatalogRepository,
     load_export_tracklist_helpers,
 )
+from backend.adapters.outbound.dlna_index import SqliteDlnaPlaylistIndex
 from backend.application.use_cases import (
     BrowseFolder,
     DeletePlaylists,
@@ -62,6 +63,7 @@ from backend.settings import AppSettings, load_settings
 def build_container(settings: AppSettings) -> AppContainer:
     """Создаёт все outbound-адаптеры и связывает их с Use Cases."""
     playlist_repo = LegacyCleanPlaylistsRepository(settings.base_dir)
+    dlna_index = SqliteDlnaPlaylistIndex()
     root_candidates = (
         settings.music_roots_override or playlist_repo.get_default_root_candidates()
     )
@@ -121,7 +123,11 @@ def build_container(settings: AppSettings) -> AppContainer:
             single_scanner=audio_scanner,
         ),
         # Playlists
-        scan_playlists=ScanPlaylists(root_guard, playlist_repo),
+        scan_playlists=ScanPlaylists(
+            root_guard,
+            playlist_repo,
+            dlna_index=dlna_index,
+        ),
         preview_playlist=PreviewPlaylist(root_guard, playlist_repo),
         delete_playlists=DeletePlaylists(root_guard, playlist_repo),
     )
