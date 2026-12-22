@@ -1,3 +1,4 @@
+<!-- static/index.html -->
 <!doctype html>
 <html lang="ru">
 
@@ -5,735 +6,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TapeMix Studio — C-90 .m3u</title>
-    <style>
-        :root {
-            --bg: #111317;
-            --panel: #191c22;
-            --panel-2: #20242c;
-            --border: #2c313c;
-            --text: #eceef2;
-            --muted: #9098a8;
-            --amber: #e6a244;
-            --amber-dim: #7a521b;
-            --green: #4ade80;
-            --green-bg: rgba(74, 222, 128, 0.12);
-            --warn: #fbbf24;
-            --warn-bg: rgba(251, 191, 36, 0.14);
-            --red: #f87171;
-            --red-bg: rgba(248, 113, 113, 0.14);
-            --radius: 10px;
-            --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            background: var(--bg);
-            color: var(--text);
-            font-family: var(--sans);
-            font-size: 14px;
-            line-height: 1.45;
-        }
-
-        button,
-        input,
-        select,
-        textarea {
-            font: inherit;
-            color: inherit;
-        }
-
-        button {
-            cursor: pointer;
-            border: 1px solid var(--border);
-            background: var(--panel-2);
-            color: var(--text);
-            border-radius: 7px;
-            padding: 6px 12px;
-            transition: background 0.15s, border-color 0.15s;
-        }
-
-        button:hover:not(:disabled) {
-            background: #292e38;
-            border-color: #3f4655;
-        }
-
-        button:disabled {
-            opacity: 0.45;
-            cursor: not-allowed;
-        }
-
-        button.primary {
-            background: var(--amber);
-            border-color: var(--amber);
-            color: #16120c;
-            font-weight: 600;
-        }
-
-        button.primary:hover:not(:disabled) {
-            background: #f0b159;
-            border-color: #f0b159;
-        }
-
-        button.danger {
-            background: rgba(248, 113, 113, 0.14);
-            border-color: rgba(248, 113, 113, 0.45);
-            color: #fca5a5;
-        }
-
-        button.danger:hover:not(:disabled) {
-            background: rgba(248, 113, 113, 0.25);
-        }
-
-        button.sm {
-            padding: 4px 8px;
-            font-size: 12px;
-            border-radius: 6px;
-        }
-
-        button.ghost {
-            background: transparent;
-            border-color: transparent;
-        }
-
-        button.ghost:hover {
-            background: var(--panel-2);
-            border-color: var(--border);
-        }
-
-        input[type="text"],
-        input[type="number"],
-        select,
-        textarea {
-            background: #12151a;
-            border: 1px solid var(--border);
-            border-radius: 7px;
-            padding: 6px 10px;
-            outline: none;
-        }
-
-        input:focus,
-        select:focus,
-        textarea:focus {
-            border-color: var(--amber);
-        }
-
-        .topbar {
-            position: sticky;
-            top: 0;
-            z-index: 30;
-            background: rgba(17, 19, 23, 0.94);
-            backdrop-filter: blur(8px);
-            border-bottom: 1px solid var(--border);
-            padding: 10px 18px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-weight: 700;
-            font-size: 16px;
-            letter-spacing: 0.2px;
-            margin-right: 6px;
-        }
-
-        .brand-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: var(--amber);
-            box-shadow: 0 0 10px rgba(230, 162, 68, 0.7);
-        }
-
-        .tabs {
-            display: flex;
-            gap: 4px;
-            background: var(--panel);
-            padding: 3px;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-        }
-
-        .tab-btn {
-            border: none;
-            background: transparent;
-            padding: 5px 12px;
-            border-radius: 6px;
-            color: var(--muted);
-            font-weight: 500;
-        }
-
-        .tab-btn.active {
-            background: var(--panel-2);
-            color: var(--text);
-        }
-
-        .tab-btn .count-pill {
-            margin-left: 5px;
-            font-size: 11px;
-            padding: 1px 6px;
-            border-radius: 10px;
-            background: #2b303a;
-            color: var(--amber);
-        }
-
-        .path-bar {
-            margin-left: auto;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 7px;
-            padding: 5px 10px;
-            font-size: 12px;
-            color: var(--muted);
-            max-width: 340px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .chip strong {
-            color: var(--text);
-            font-weight: 500;
-        }
-
-        .container {
-            max-width: 1460px;
-            margin: 0 auto;
-            padding: 16px 18px 40px;
-        }
-
-        .tab-panel {
-            display: none;
-        }
-
-        .tab-panel.active {
-            display: block;
-        }
-
-        .card {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 14px;
-            margin-bottom: 14px;
-        }
-
-        .toolbar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 10px;
-            justify-content: space-between;
-        }
-
-        .toolbar-group {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-        }
-
-        label.inline {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            color: var(--muted);
-            font-size: 12px;
-        }
-
-        .paste-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-top: 10px;
-        }
-
-        .paste-grid textarea {
-            width: 100%;
-            height: 155px;
-            resize: vertical;
-            font-family: var(--mono);
-            font-size: 12px;
-            line-height: 1.45;
-        }
-
-        .hint {
-            color: var(--muted);
-            font-size: 12px;
-            margin-top: 6px;
-        }
-
-        .notice {
-            background: rgba(230, 162, 68, 0.1);
-            border: 1px solid var(--amber-dim);
-            border-radius: 8px;
-            padding: 8px 12px;
-            font-size: 12px;
-            color: #f3d29c;
-            margin-bottom: 12px;
-        }
-
-        .notice a {
-            color: var(--amber);
-        }
-
-        .sides-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
-            align-items: start;
-        }
-
-        .side-card {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            overflow: hidden;
-        }
-
-        .side-head {
-            padding: 12px 14px;
-            background: #16191e;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .side-head-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            justify-content: space-between;
-            flex-wrap: wrap;
-        }
-
-        .side-badge {
-            font-family: var(--mono);
-            font-weight: 700;
-            font-size: 13px;
-            color: var(--amber);
-            background: rgba(230, 162, 68, 0.13);
-            border: 1px solid var(--amber-dim);
-            border-radius: 6px;
-            padding: 2px 8px;
-        }
-
-        .side-filename {
-            flex: 1;
-            min-width: 190px;
-            font-family: var(--mono);
-            font-size: 12px;
-        }
-
-        .meter-wrap {
-            margin-top: 10px;
-        }
-
-        .meter-meta {
-            display: flex;
-            justify-content: space-between;
-            font-size: 12px;
-            margin-bottom: 4px;
-            font-family: var(--mono);
-        }
-
-        .meter-bar {
-            height: 7px;
-            border-radius: 5px;
-            background: #0e1014;
-            overflow: hidden;
-            border: 1px solid #262a33;
-        }
-
-        .meter-fill {
-            height: 100%;
-            background: var(--green);
-            transition: width 0.2s, background 0.2s;
-        }
-
-        .meter-fill.near {
-            background: var(--warn);
-        }
-
-        .meter-fill.over {
-            background: var(--red);
-        }
-
-        .track-list {
-            padding: 8px;
-            min-height: 80px;
-        }
-
-        .track-empty {
-            padding: 28px 14px;
-            text-align: center;
-            color: var(--muted);
-            font-size: 13px;
-        }
-
-        .t-row {
-            display: grid;
-            grid-template-columns: 28px 1fr auto;
-            gap: 8px;
-            align-items: start;
-            padding: 8px;
-            border-radius: 7px;
-            border: 1px solid transparent;
-            margin-bottom: 4px;
-            background: #1d2027;
-        }
-
-        .t-row:hover {
-            border-color: var(--border);
-        }
-
-        .t-row.status-ambiguous {
-            border-color: rgba(251, 191, 36, 0.45);
-            background: #222019;
-        }
-
-        .t-row.status-not_found {
-            border-color: rgba(248, 113, 113, 0.5);
-            background: #251a1c;
-        }
-
-        .t-row.has-dup {
-            border-left: 3px solid var(--red);
-        }
-
-        .t-num {
-            font-family: var(--mono);
-            color: var(--muted);
-            font-size: 12px;
-            padding-top: 2px;
-            text-align: right;
-        }
-
-        .t-title {
-            font-weight: 600;
-            font-size: 13px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .t-sub {
-            font-size: 11.5px;
-            color: var(--muted);
-            margin-top: 2px;
-        }
-
-        .t-right {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 5px;
-        }
-
-        .t-dur {
-            font-family: var(--mono);
-            font-size: 12px;
-            color: var(--amber);
-        }
-
-        .t-actions {
-            display: flex;
-            gap: 3px;
-        }
-
-        .t-actions button {
-            padding: 2px 6px;
-            font-size: 11px;
-            line-height: 1.3;
-        }
-
-        .t-alt-select {
-            margin-top: 5px;
-            width: 100%;
-            font-size: 11.5px;
-            padding: 3px 6px;
-        }
-
-        .badge {
-            font-size: 10.5px;
-            padding: 1px 6px;
-            border-radius: 4px;
-            font-weight: 600;
-        }
-
-        .badge.ok {
-            color: var(--green);
-            background: var(--green-bg);
-        }
-
-        .badge.warn {
-            color: var(--warn);
-            background: var(--warn-bg);
-        }
-
-        .badge.err {
-            color: var(--red);
-            background: var(--red-bg);
-        }
-
-        .badge.info {
-            color: #93c5fd;
-            background: rgba(147, 197, 253, 0.14);
-        }
-
-        .side-foot {
-            padding: 10px 14px;
-            border-top: 1px solid var(--border);
-            background: #16191e;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .summary-bar {
-            margin-top: 14px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        .stat-inline {
-            font-family: var(--mono);
-            font-size: 13px;
-            color: var(--muted);
-        }
-
-        .stat-inline strong {
-            color: var(--text);
-        }
-
-        .table-wrap {
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 12.5px;
-        }
-
-        th,
-        td {
-            padding: 7px 9px;
-            border-bottom: 1px solid #242832;
-            text-align: left;
-        }
-
-        th {
-            color: var(--muted);
-            font-weight: 600;
-            font-size: 11.5px;
-            background: #16191e;
-            position: sticky;
-            top: 0;
-        }
-
-        tr:hover td {
-            background: #1e222a;
-        }
-
-        td.mono {
-            font-family: var(--mono);
-            white-space: nowrap;
-        }
-
-        td.actions {
-            white-space: nowrap;
-            text-align: right;
-        }
-
-        .ext-checks {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .ext-checks label {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 12px;
-            color: var(--muted);
-            cursor: pointer;
-        }
-
-        /* Modals */
-        .modal-backdrop {
-            position: fixed;
-            inset: 0;
-            z-index: 60;
-            background: rgba(0, 0, 0, 0.66);
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .modal-backdrop.open {
-            display: flex;
-        }
-
-        .modal {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            width: 100%;
-            max-width: 720px;
-            max-height: 85vh;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-        }
-
-        .modal-head {
-            padding: 12px 16px;
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-weight: 600;
-        }
-
-        .modal-body {
-            padding: 14px 16px;
-            overflow-y: auto;
-            flex: 1;
-        }
-
-        .modal-foot {
-            padding: 10px 16px;
-            border-top: 1px solid var(--border);
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
-        }
-
-        .dir-list {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            margin-top: 8px;
-        }
-
-        .dir-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 7px 10px;
-            border-radius: 7px;
-            border: 1px solid var(--border);
-            background: var(--panel-2);
-            cursor: pointer;
-        }
-
-        .dir-item:hover {
-            border-color: var(--amber-dim);
-        }
-
-        pre.code-box {
-            margin: 0;
-            padding: 12px;
-            background: #101216;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-family: var(--mono);
-            font-size: 12px;
-            line-height: 1.5;
-            white-space: pre-wrap;
-            word-break: break-word;
-            overflow-x: auto;
-        }
-
-        /* Toasts */
-        #toasts {
-            position: fixed;
-            right: 16px;
-            bottom: 16px;
-            z-index: 90;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            max-width: 390px;
-        }
-
-        .toast {
-            background: #20252f;
-            border: 1px solid var(--border);
-            border-left: 3px solid var(--amber);
-            border-radius: 8px;
-            padding: 10px 14px;
-            font-size: 12.5px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-        }
-
-        .toast.ok {
-            border-left-color: var(--green);
-        }
-
-        .toast.err {
-            border-left-color: var(--red);
-        }
-
-        @media (max-width: 980px) {
-
-            .paste-grid,
-            .sides-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .path-bar {
-                margin-left: 0;
-                width: 100%;
-            }
-        }
-    </style>
-</head>
+    <link rel="stylesheet" href="/static/css/styles.css" />
+    <link rel="icon" href="data:," </head>
 
 <body>
     <header class="topbar">
         <div class="brand">
-            <span class="brand-dot"></span>
+            <span class="brand-dot" aria-hidden="true"></span>
             <span>TapeMix Studio</span>
         </div>
-        <div class="tabs">
-            <button class="tab-btn active" data-tab="builder">Конструктор</button>
-            <button class="tab-btn" data-tab="library">Медиатека <span class="count-pill"
+        <nav class="tabs" aria-label="Разделы TapeMix Studio">
+            <button type="button" class="tab-btn active" data-tab="builder">Конструктор</button>
+            <button type="button" class="tab-btn" data-tab="library">Медиатека <span class="count-pill"
                     id="libCountPill">0</span></button>
-            <button class="tab-btn" data-tab="cleanup">Плейлисты <span class="count-pill"
+            <button type="button" class="tab-btn" data-tab="catalog">Каталог БД <span class="count-pill"
+                    id="catCountPill">–</span></button>
+            <button type="button" class="tab-btn" data-tab="cleanup">Плейлисты <span class="count-pill"
                     id="plCountPill">–</span></button>
-        </div>
+        </nav>
         <div class="path-bar">
-            <select id="rootSelect" title="Корневая папка Music"></select>
+            <select id="rootSelect" title="Корневая папка Music" aria-label="Корневая папка Music"></select>
             <span class="chip" id="targetChip" title="Текущая папка подборки">Папка: <strong>не выбрана</strong></span>
-            <button id="btnPickFolder">Выбрать папку</button>
+            <button type="button" id="btnPickFolder">Выбрать папку</button>
         </div>
     </header>
 
@@ -753,8 +47,8 @@
                                 <option value="custom">Своя…</option>
                             </select>
                         </label>
-                        <input type="text" id="customLimit" value="46:30"
-                            style="width:74px;display:none;font-family:var(--mono);" title="Формат ММ:СС" />
+                        <input type="text" id="customLimit" class="custom-limit-input is-hidden" value="46:30"
+                            title="Формат ММ:СС" aria-label="Своя длительность стороны" />
                         <label class="inline" title="Только для расчёта времени; файлы тишины не создаются">
                             Оценка пауз:
                             <select id="gapEstimate">
@@ -766,9 +60,9 @@
                         </label>
                     </div>
                     <div class="toolbar-group">
-                        <button id="btnImportMakeM3U">Загрузить из make_m3u.py</button>
-                        <button id="btnJCard">Текст J-card</button>
-                        <button id="btnClearSides" class="danger">Очистить A/B</button>
+                        <button type="button" id="btnImportMakeM3U">Загрузить из make_m3u.py</button>
+                        <button type="button" id="btnJCard">Текст J-card</button>
+                        <button type="button" id="btnClearSides" class="danger">Очистить A/B</button>
                     </div>
                 </div>
             </div>
@@ -777,25 +71,25 @@
                 <div class="toolbar">
                     <div>
                         <strong>Вставить отобранные списки</strong>
-                        <span class="hint" style="margin-left:8px;">Python-кортежи, таблицы Markdown, J-card,
-                            tracklists.md или просто названия</span>
+                        <span class="hint hint-inline">Python-кортежи, таблицы Markdown, J-card, tracklists.md или
+                            просто названия</span>
                     </div>
                     <div class="toolbar-group">
-                        <button class="sm ghost" id="btnTogglePaste">Свернуть</button>
-                        <button class="primary" id="btnParseMatch">Распознать и сопоставить</button>
+                        <button type="button" class="sm ghost" id="btnTogglePaste">Свернуть</button>
+                        <button type="button" class="primary" id="btnParseMatch">Распознать и сопоставить</button>
                     </div>
                 </div>
                 <div id="pasteBody">
                     <div class="paste-grid">
                         <div>
-                            <div class="hint" style="margin-bottom:4px;">Сторона A (можно вставить обе стороны сразу с
-                                заголовками <code>SIDE A</code> / <code>SIDE B</code> или <code>SIDE_A = [...]</code>)
+                            <div class="hint hint-bottom-xs">Сторона A (можно вставить обе стороны сразу с заголовками
+                                <code>SIDE A</code> / <code>SIDE B</code> или <code>SIDE_A = [...]</code>)
                             </div>
                             <textarea id="pasteA"
                                 placeholder='("Sophie Zelmani - Sophie Zelmani (1995) [FLAC]", "04", "Always You"),&#10;| 1 | Always You | Sophie Zelmani (1995) | 04 | 2:53 |&#10;01. Always You  2:53'></textarea>
                         </div>
                         <div>
-                            <div class="hint" style="margin-bottom:4px;">Сторона B</div>
+                            <div class="hint hint-bottom-xs">Сторона B</div>
                             <textarea id="pasteB"
                                 placeholder='("Sophie Zelmani - A Decade Of Dreams (2005) [FLAC]", "02", "I Can&#39;t Change"),&#10;...'></textarea>
                         </div>
@@ -803,7 +97,7 @@
                 </div>
             </div>
 
-            <div id="cueWarning" class="notice" style="display:none;"></div>
+            <div id="cueWarning" class="notice is-hidden"></div>
 
             <div class="sides-grid">
                 <!-- SIDE A -->
@@ -813,7 +107,8 @@
                             <span class="side-badge">SIDE A</span>
                             <input class="side-filename" type="text" id="fileA" value=""
                                 placeholder="00A - Artist C90.m3u"
-                                title="Префикс 00A поднимает плейлист в начало списка Playlists на Keenetic" />
+                                title="Префикс 00A поднимает плейлист в начало списка Playlists на Keenetic"
+                                aria-label="Имя файла стороны A" />
                         </div>
                         <div class="meter-wrap">
                             <div class="meter-meta">
@@ -821,14 +116,14 @@
                                 <span id="remA">запас 46:30</span>
                             </div>
                             <div class="meter-bar">
-                                <div class="meter-fill" id="fillA" style="width:0%"></div>
+                                <div class="meter-fill" id="fillA"></div>
                             </div>
                         </div>
                     </div>
                     <div class="track-list" id="listA"></div>
                     <div class="side-foot">
-                        <button class="sm" data-goto-lib="A">+ Добавить из медиатеки</button>
-                        <button class="primary" id="btnSaveA">Сохранить Side A (.m3u)</button>
+                        <button type="button" class="sm" data-goto-lib="A">+ Добавить из медиатеки</button>
+                        <button type="button" class="primary" id="btnSaveA">Сохранить Side A (.m3u)</button>
                     </div>
                 </div>
 
@@ -839,7 +134,8 @@
                             <span class="side-badge">SIDE B</span>
                             <input class="side-filename" type="text" id="fileB" value=""
                                 placeholder="00B - Artist C90.m3u"
-                                title="Префикс 00B поднимает плейлист в начало списка Playlists на Keenetic" />
+                                title="Префикс 00B поднимает плейлист в начало списка Playlists на Keenetic"
+                                aria-label="Имя файла стороны B" />
                         </div>
                         <div class="meter-wrap">
                             <div class="meter-meta">
@@ -847,14 +143,14 @@
                                 <span id="remB">запас 46:30</span>
                             </div>
                             <div class="meter-bar">
-                                <div class="meter-fill" id="fillB" style="width:0%"></div>
+                                <div class="meter-fill" id="fillB"></div>
                             </div>
                         </div>
                     </div>
                     <div class="track-list" id="listB"></div>
                     <div class="side-foot">
-                        <button class="sm" data-goto-lib="B">+ Добавить из медиатеки</button>
-                        <button class="primary" id="btnSaveB">Сохранить Side B (.m3u)</button>
+                        <button type="button" class="sm" data-goto-lib="B">+ Добавить из медиатеки</button>
+                        <button type="button" class="primary" id="btnSaveB">Сохранить Side B (.m3u)</button>
                     </div>
                 </div>
             </div>
@@ -864,10 +160,10 @@
                     Итого: <strong>0 треков</strong> · <strong>0:00</strong> · дублей: <strong>0</strong>
                 </div>
                 <div class="toolbar-group">
-                    <span class="hint" style="margin:0;">Чистый UTF-8 .m3u без файлов тишины · </span>
-                    <a href="http://192.168.1.1" target="_blank" rel="noopener"
-                        style="color:var(--amber);font-size:12px;">Keenetic (192.168.1.1) ↗</a>
-                    <button class="primary" id="btnSaveBoth">Сохранить обе стороны</button>
+                    <span class="hint hint-tight">Чистый UTF-8 .m3u без файлов тишины · </span>
+                    <a id="keeneticLink" class="amber-link" href="http://192.168.1.1" target="_blank"
+                        rel="noopener">Keenetic ↗</a>
+                    <button type="button" class="primary" id="btnSaveBoth">Сохранить обе стороны</button>
                 </div>
             </div>
         </section>
@@ -877,23 +173,24 @@
             <div class="card">
                 <div class="toolbar">
                     <div class="toolbar-group">
-                        <input type="text" id="libSearch" placeholder="Поиск по названию, артисту, альбому, году..."
-                            style="width:290px;" />
-                        <select id="libAlbumFilter" style="max-width:290px;">
+                        <input type="text" id="libSearch" class="search-input-lib"
+                            placeholder="Поиск по названию, артисту, альбому, году..."
+                            aria-label="Поиск по медиатеке" />
+                        <select id="libAlbumFilter" class="select-max-lib" aria-label="Фильтр по альбому">
                             <option value="">Все альбомы / папки</option>
                         </select>
                     </div>
                     <div class="toolbar-group">
-                        <button id="btnRescanLib">Пересканировать</button>
-                        <button id="btnExportTracklist">Экспорт tracklists.json / .md</button>
-                        <button id="btnCopyMd" disabled>Копировать MD</button>
+                        <button type="button" id="btnRescanLib">Пересканировать</button>
+                        <button type="button" id="btnExportTracklist">Экспорт tracklists.json / .md</button>
+                        <button type="button" id="btnCopyMd" disabled>Копировать MD</button>
                     </div>
                 </div>
-                <div class="hint" id="libMetaLine" style="margin-top:8px;">Выберите папку исполнителя/сборника.</div>
+                <div class="hint hint-top-sm" id="libMetaLine">Выберите папку исполнителя/сборника.</div>
             </div>
 
-            <div class="card" style="padding:0;overflow:hidden;">
-                <div class="table-wrap" style="max-height:68vh;">
+            <div class="card card-flush">
+                <div class="table-wrap">
                     <table>
                         <thead>
                             <tr>
@@ -903,13 +200,12 @@
                                 <th>Год</th>
                                 <th>Время</th>
                                 <th>Формат</th>
-                                <th style="text-align:right;">В микс</th>
+                                <th class="col-actions">В микс</th>
                             </tr>
                         </thead>
                         <tbody id="libTableBody">
                             <tr>
-                                <td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">Папка не
-                                    загружена.</td>
+                                <td colspan="7" class="cell-empty">Папка не загружена.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -917,7 +213,58 @@
             </div>
         </section>
 
-        <!-- TAB 3: ОЧИСТКА ПЛЕЙЛИСТОВ -->
+        <!-- TAB 3: КАТАЛОГ БД (music_catalog.db / FTS5) -->
+        <section class="tab-panel" id="tab-catalog">
+            <div class="card">
+                <div class="toolbar">
+                    <div class="toolbar-group">
+                        <input type="text" id="catSearch" class="search-input-cat"
+                            placeholder="Мгновенный поиск по всей БД (артист, трек, альбом, год)..."
+                            aria-label="Поиск по каталогу БД" />
+                        <select id="catCategoryFilter" class="select-max-cat" aria-label="Фильтр по категории">
+                            <option value="">Все категории</option>
+                        </select>
+                        <label class="inline inline-pointer">
+                            <input type="checkbox" id="catHiresOnly" />
+                            <span>Только Hi-Res (24-bit / DSD)</span>
+                        </label>
+                    </div>
+                    <div class="toolbar-group">
+                        <button type="button" class="primary" id="btnCatSearch">Найти</button>
+                    </div>
+                </div>
+                <div class="hint hint-top-sm" id="catMetaLine">Проверка подключения к music_catalog.db…</div>
+            </div>
+
+            <div class="card card-flush">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Исполнитель</th>
+                                <th>Название</th>
+                                <th>Альбом</th>
+                                <th>Год</th>
+                                <th>Время</th>
+                                <th>Формат</th>
+                                <th>Категории</th>
+                                <th class="col-actions">В микс</th>
+                            </tr>
+                        </thead>
+                        <tbody id="catTableBody">
+                            <tr>
+                                <td colspan="9" class="cell-empty">Введите запрос (например: <code>Malia</code>,
+                                    <code>Truffaz</code>, <code>Teardrop</code>) и нажмите «Найти».
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: ОЧИСТКА ПЛЕЙЛИСТОВ -->
         <section class="tab-panel" id="tab-cleanup">
             <div class="card">
                 <div class="toolbar">
@@ -928,42 +275,43 @@
                                 <option value="current">Только текущая папка подборки</option>
                             </select>
                         </label>
-                        <input type="text" id="plSearch" placeholder="Фильтр по имени/пути..." style="width:210px;" />
+                        <input type="text" id="plSearch" class="search-input-pl" placeholder="Фильтр по имени/пути..."
+                            aria-label="Фильтр по плейлистам" />
                     </div>
                     <div class="toolbar-group">
-                        <button class="primary" id="btnScanPlaylists">Сканировать плейлисты</button>
+                        <button type="button" class="primary" id="btnScanPlaylists">Сканировать плейлисты</button>
                     </div>
                 </div>
-                <div class="toolbar" style="margin-top:10px;">
+                <div class="toolbar toolbar-mt">
                     <div class="ext-checks" id="extChecks"></div>
                     <div class="toolbar-group">
-                        <button class="sm" id="btnPlSelectAll">Выбрать все</button>
-                        <button class="sm" id="btnPlClearSel">Снять выбор</button>
-                        <button class="danger sm" id="btnPlDeleteSelected" disabled>Удалить выбранные (0)</button>
+                        <button type="button" class="sm" id="btnPlSelectAll">Выбрать все</button>
+                        <button type="button" class="sm" id="btnPlClearSel">Снять выбор</button>
+                        <button type="button" class="danger sm" id="btnPlDeleteSelected" disabled>Удалить выбранные
+                            (0)</button>
                     </div>
                 </div>
-                <div class="hint" id="plSummary" style="margin-top:8px;">Нажмите «Сканировать плейлисты», чтобы найти
-                    файлы через clean_playlists.py.</div>
+                <div class="hint hint-top-sm" id="plSummary">Нажмите «Сканировать плейлисты», чтобы найти файлы через
+                    clean_playlists.py.</div>
             </div>
 
-            <div class="card" style="padding:0;overflow:hidden;">
-                <div class="table-wrap" style="max-height:66vh;">
+            <div class="card card-flush">
+                <div class="table-wrap">
                     <table>
                         <thead>
                             <tr>
-                                <th style="width:34px;"></th>
+                                <th class="col-check"></th>
                                 <th>Путь относительно Music</th>
                                 <th>Строк</th>
                                 <th>Размер</th>
                                 <th>Изменён</th>
                                 <th>AppleDouble</th>
-                                <th style="text-align:right;">Действия</th>
+                                <th class="col-actions">Действия</th>
                             </tr>
                         </thead>
                         <tbody id="plTableBody">
                             <tr>
-                                <td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">Сканирование
-                                    ещё не запускалось.</td>
+                                <td colspan="7" class="cell-empty">Сканирование ещё не запускалось.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -973,1109 +321,85 @@
     </main>
 
     <!-- MODAL: ВЫБОР ПАПКИ -->
-    <div class="modal-backdrop" id="folderModal">
+    <div class="modal-backdrop" id="folderModal" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
         <div class="modal">
             <div class="modal-head">
-                <span>Выбор папки подборки</span>
-                <button class="sm ghost" data-close="folderModal">✕</button>
+                <span id="folderModalTitle">Выбор папки подборки</span>
+                <button type="button" class="sm ghost" data-close="folderModal" aria-label="Закрыть">✕</button>
             </div>
             <div class="modal-body">
-                <div class="toolbar" style="margin-bottom:8px;">
-                    <div class="stat-inline" id="browsePathLabel" style="font-size:12px;word-break:break-all;">/</div>
-                    <button class="sm" id="btnBrowseUp">↑ На уровень выше</button>
+                <div class="toolbar hint-bottom-sm">
+                    <div class="stat-inline browse-path-label" id="browsePathLabel">/</div>
+                    <button type="button" class="sm" id="btnBrowseUp">↑ На уровень выше</button>
                 </div>
                 <div class="hint" id="browseHint"></div>
                 <div class="dir-list" id="dirList"></div>
             </div>
             <div class="modal-foot">
-                <button data-close="folderModal">Отмена</button>
-                <button class="primary" id="btnUseCurrentDir">Открыть эту папку</button>
+                <button type="button" data-close="folderModal">Отмена</button>
+                <button type="button" class="primary" id="btnUseCurrentDir">Открыть эту папку</button>
             </div>
         </div>
     </div>
 
     <!-- MODAL: ПРЕДПРОСМОТР ПЛЕЙЛИСТА -->
-    <div class="modal-backdrop" id="previewModal">
+    <div class="modal-backdrop" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
         <div class="modal">
             <div class="modal-head">
                 <span id="previewTitle">Предпросмотр</span>
-                <button class="sm ghost" data-close="previewModal">✕</button>
+                <button type="button" class="sm ghost" data-close="previewModal" aria-label="Закрыть">✕</button>
             </div>
             <div class="modal-body">
-                <div class="hint" id="previewMeta" style="margin-bottom:8px;"></div>
+                <div class="hint hint-bottom-sm" id="previewMeta"></div>
                 <pre class="code-box" id="previewContent"></pre>
             </div>
             <div class="modal-foot">
-                <button data-close="previewModal">Закрыть</button>
+                <button type="button" data-close="previewModal">Закрыть</button>
             </div>
         </div>
     </div>
 
     <!-- MODAL: J-CARD -->
-    <div class="modal-backdrop" id="jcardModal">
+    <div class="modal-backdrop" id="jcardModal" role="dialog" aria-modal="true" aria-labelledby="jcardModalTitle">
         <div class="modal">
             <div class="modal-head">
-                <span>Текст для J-card</span>
-                <button class="sm ghost" data-close="jcardModal">✕</button>
+                <span id="jcardModalTitle">Текст для J-card</span>
+                <button type="button" class="sm ghost" data-close="jcardModal" aria-label="Закрыть">✕</button>
             </div>
             <div class="modal-body">
-                <div class="toolbar" style="margin-bottom:10px;">
-                    <input type="text" id="jcardArtist" placeholder="Исполнитель / Заголовок" style="flex:1;" />
-                    <input type="text" id="jcardSubtitle" placeholder="Подзаголовок (напр. Selected Works)"
-                        style="flex:1;" />
+                <div class="toolbar hint-bottom-sm">
+                    <input type="text" id="jcardArtist" class="flex-1" placeholder="Исполнитель / Заголовок"
+                        aria-label="Исполнитель для J-card" />
+                    <input type="text" id="jcardSubtitle" class="flex-1"
+                        placeholder="Подзаголовок (напр. Selected Works)" aria-label="Подзаголовок для J-card" />
                 </div>
                 <pre class="code-box" id="jcardOutput"></pre>
             </div>
             <div class="modal-foot">
-                <button data-close="jcardModal">Закрыть</button>
-                <button class="primary" id="btnCopyJCard">Копировать текст</button>
+                <button type="button" data-close="jcardModal">Закрыть</button>
+                <button type="button" class="primary" id="btnCopyJCard">Копировать текст</button>
             </div>
         </div>
     </div>
 
     <!-- MODAL: ПОДТВЕРЖДЕНИЕ -->
-    <div class="modal-backdrop" id="confirmModal">
-        <div class="modal" style="max-width:560px;">
+    <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="modal modal-narrow">
             <div class="modal-head">
                 <span id="confirmTitle">Подтверждение</span>
-                <button class="sm ghost" data-close="confirmModal">✕</button>
+                <button type="button" class="sm ghost" data-close="confirmModal" aria-label="Закрыть">✕</button>
             </div>
             <div class="modal-body" id="confirmBody"></div>
             <div class="modal-foot">
-                <button data-close="confirmModal">Отмена</button>
-                <button class="danger" id="btnConfirmOk">Подтвердить</button>
+                <button type="button" data-close="confirmModal">Отмена</button>
+                <button type="button" class="danger" id="btnConfirmOk">Подтвердить</button>
             </div>
         </div>
     </div>
 
-    <div id="toasts"></div>
+    <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 
-    <script>
-        (() => {
-            "use strict";
-
-            const state = {
-                roots: [],
-                root: "",
-                rel: "",
-                browseRel: "",
-                extensions: [],
-                library: [],
-                cueOnlyDirs: [],
-                lastMd: "",
-                sideA: [],
-                sideB: [],
-                autoFileA: true,
-                autoFileB: true,
-                playlists: [],
-                selectedPl: new Set(),
-                confirmCallback: null,
-            };
-
-            const $ = (id) => document.getElementById(id);
-
-            function esc(s) {
-                return String(s ?? "")
-                    .replace(/&/g, "&amp;")
-                    .replace(/</g, "&lt;")
-                    .replace(/>/g, "&gt;")
-                    .replace(/"/g, "&quot;")
-                    .replace(/'/g, "&#39;");
-            }
-
-            // Глобальный ключ файла относительно корня Music (с fallback на rel_from_target)
-            function trackKey(t) {
-                return t?.rel_from_root || t?.rel_from_target || "";
-            }
-
-            function fmtTime(sec) {
-                const total = Math.max(0, Math.round(sec || 0));
-                const h = Math.floor(total / 3600);
-                const m = Math.floor((total % 3600) / 60);
-                const s = total % 60;
-                const ss = String(s).padStart(2, "0");
-                if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${ss}`;
-                return `${m}:${ss}`;
-            }
-
-            function parseMMSS(str) {
-                const m = String(str || "").trim().match(/^(\d+):(\d{2})$/);
-                if (!m) return 2790;
-                return Number(m[1]) * 60 + Number(m[2]);
-            }
-
-            function getTapeLimit() {
-                const v = $("tapePreset").value;
-                if (v === "custom") return parseMMSS($("customLimit").value);
-                return Number(v);
-            }
-
-            function getGapEstimate() {
-                return Number($("gapEstimate").value || 0);
-            }
-
-            function normTitleKey(s) {
-                return String(s || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
-            }
-
-            function coreTitleKey(s) {
-                return normTitleKey(s).replace(/\s*\([^)]*\)\s*$/, "").trim();
-            }
-
-            function toast(msg, kind = "") {
-                const el = document.createElement("div");
-                el.className = `toast ${kind}`;
-                el.textContent = msg;
-                $("toasts").appendChild(el);
-                setTimeout(() => { el.remove(); }, 4600);
-            }
-
-            async function api(url, opts = {}) {
-                const res = await fetch(url, {
-                    headers: { "Content-Type": "application/json" },
-                    ...opts,
-                });
-                let data = {};
-                try { data = await res.json(); } catch (_) { }
-                if (!res.ok) {
-                    const err = new Error(data.detail || `HTTP ${res.status}`);
-                    err.status = res.status;
-                    throw err;
-                }
-                return data;
-            }
-
-            function openModal(id) { $(id).classList.add("open"); }
-            function closeModal(id) { $(id).classList.remove("open"); }
-
-            function askConfirm(title, htmlBody, okLabel, onOk, isDanger = true) {
-                $("confirmTitle").textContent = title;
-                $("confirmBody").innerHTML = htmlBody;
-                const btn = $("btnConfirmOk");
-                btn.textContent = okLabel;
-                btn.className = isDanger ? "danger" : "primary";
-                state.confirmCallback = onOk;
-                openModal("confirmModal");
-            }
-
-            function savePrefs() {
-                try {
-                    localStorage.setItem("tapemix_prefs", JSON.stringify({
-                        rel: state.rel,
-                        fileA: $("fileA").value,
-                        fileB: $("fileB").value,
-                        autoFileA: state.autoFileA,
-                        autoFileB: state.autoFileB,
-                        tapePreset: $("tapePreset").value,
-                        customLimit: $("customLimit").value,
-                    }));
-                } catch (_) { }
-            }
-
-            function loadPrefs() {
-                try {
-                    return JSON.parse(localStorage.getItem("tapemix_prefs") || "{}");
-                } catch (_) {
-                    return {};
-                }
-            }
-
-            function isLegacyMixtapeName(name) {
-                return /^00[AB]\s*-\s*Mixtape\b/i.test(String(name || "").trim());
-            }
-
-            function sanitizeFilenamePart(name) {
-                return String(name || "")
-                    .replace(/[\\/:*?"<>|]/g, " ")
-                    .replace(/\s+,/g, ",")
-                    .replace(/\s+/g, " ")
-                    .trim();
-            }
-
-            function getDominantArtist(items) {
-                const counts = new Map();
-                let total = 0;
-                for (const item of items) {
-                    const tr = item?.track || item;
-                    const raw = sanitizeFilenamePart(tr?.artist);
-                    if (!raw) continue;
-                    total += 1;
-                    const key = raw.toLowerCase();
-                    const entry = counts.get(key) || { name: raw, count: 0 };
-                    entry.count += 1;
-                    counts.set(key, entry);
-                }
-                if (!counts.size) return { name: "", ratio: 0 };
-                const top = [...counts.values()].sort((a, b) => b.count - a.count)[0];
-                return { name: top.name, ratio: total ? top.count / total : 0 };
-            }
-
-            function inferArtistName(rows = []) {
-                const fromRows = getDominantArtist(rows);
-                if (fromRows.name) return fromRows.name;
-
-                const fromSides = getDominantArtist([...state.sideA, ...state.sideB]);
-                if (fromSides.name) return fromSides.name;
-
-                const fromLib = getDominantArtist(state.library);
-                if (fromLib.name && fromLib.ratio >= 0.6) return fromLib.name;
-
-                if (state.rel) {
-                    const lastDir = state.rel.split("/").filter(Boolean).pop();
-                    if (lastDir) return sanitizeFilenamePart(lastDir);
-                }
-
-                if (fromLib.name) return fromLib.name;
-                return "";
-            }
-
-            function buildSideFilename(sideKey, rows) {
-                const artist = inferArtistName(rows);
-                return artist ? `00${sideKey} - ${artist} C90.m3u` : `00${sideKey} - C90.m3u`;
-            }
-
-            function syncAutoFilenames() {
-                if (state.autoFileA) $("fileA").value = buildSideFilename("A", state.sideA);
-                if (state.autoFileB) $("fileB").value = buildSideFilename("B", state.sideB);
-            }
-
-            // -------------------------------------------------------------------------
-            // Переключение вкладок
-            // -------------------------------------------------------------------------
-            function switchTab(name) {
-                document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-                document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
-            }
-
-            // -------------------------------------------------------------------------
-            // Выбор папки и сканирование медиатеки
-            // -------------------------------------------------------------------------
-            function updateTargetChip() {
-                const label = state.rel || "(корень Music)";
-                $("targetChip").innerHTML = `Папка: <strong>${esc(label)}</strong>`;
-            }
-
-            async function openFolderBrowser(startRel) {
-                if (!state.root) {
-                    toast("Сначала выберите доступную папку Music.", "err");
-                    return;
-                }
-                state.browseRel = startRel || state.rel || "";
-                await loadBrowseDir(state.browseRel);
-                openModal("folderModal");
-            }
-
-            async function loadBrowseDir(rel) {
-                try {
-                    const qs = new URLSearchParams({ root: state.root, rel: rel || "" });
-                    const data = await api(`/api/browse?${qs}`);
-                    state.browseRel = data.rel;
-                    $("browsePathLabel").textContent = `${data.root}${data.rel ? "/" + data.rel : ""}`;
-                    $("btnBrowseUp").disabled = data.parent_rel === null;
-                    $("btnBrowseUp").dataset.parent = data.parent_rel ?? "";
-
-                    const hints = [];
-                    if (data.has_audio_files) hints.push("в этой папке есть аудиофайлы");
-                    if (data.has_cue_files) hints.push("найдены .cue");
-                    if (data.has_tracklists_json) hints.push("есть tracklists.json");
-                    $("browseHint").textContent = hints.length ? hints.join(" · ") : "Выберите подпапку или откройте текущую.";
-
-                    const box = $("dirList");
-                    box.innerHTML = "";
-                    if (!data.dirs.length) {
-                        box.innerHTML = `<div class="hint" style="padding:10px 0;">Подпапок нет.</div>`;
-                        return;
-                    }
-                    for (const d of data.dirs) {
-                        const el = document.createElement("div");
-                        el.className = "dir-item";
-                        el.innerHTML = `<span>📁 ${esc(d.name)}</span><span class="hint" style="margin:0;">открыть →</span>`;
-                        el.addEventListener("click", () => loadBrowseDir(d.rel));
-                        box.appendChild(el);
-                    }
-                } catch (err) {
-                    toast(`Ошибка обзора: ${err.message}`, "err");
-                }
-            }
-
-            async function scanCurrentTarget(force = false) {
-                if (!state.root) return;
-                updateTargetChip();
-                $("libMetaLine").textContent = "Сканирование аудиофайлов…";
-                try {
-                    const data = await api("/api/scan", {
-                        method: "POST",
-                        body: JSON.stringify({ root: state.root, rel: state.rel, force }),
-                    });
-                    state.library = data.tracks;
-                    state.cueOnlyDirs = data.cue_only_dirs || [];
-                    $("libCountPill").textContent = String(data.track_count);
-                    $("libMetaLine").textContent =
-                        `Альбомов/папок: ${data.album_count} · Треков: ${data.track_count} · Общее время: ${data.total_duration} · Форматы: ${data.formats.join(", ") || "—"}` +
-                        (data.cached ? " (из кэша)" : "");
-
-                    const cueEl = $("cueWarning");
-                    if (state.cueOnlyDirs.length) {
-                        cueEl.style.display = "block";
-                        cueEl.textContent = `Внимание: в папках с однофайловыми .cue-образами (${state.cueOnlyDirs.join(", ")}) MiniDLNA/.m3u не делит образ на отдельные треки.`;
-                    } else {
-                        cueEl.style.display = "none";
-                    }
-
-                    // Обновляем фильтр альбомов
-                    const albumSet = [...new Set(state.library.map((t) => t.rel_dir || t.album))].sort();
-                    const sel = $("libAlbumFilter");
-                    const prev = sel.value;
-                    sel.innerHTML = `<option value="">Все альбомы / папки (${albumSet.length})</option>` +
-                        albumSet.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
-                    sel.value = albumSet.includes(prev) ? prev : "";
-
-                    renderLibrary();
-                    syncAutoFilenames();
-                    renderSides();
-                    savePrefs();
-                } catch (err) {
-                    $("libMetaLine").textContent = `Ошибка: ${err.message}`;
-                    toast(`Не удалось просканировать папку: ${err.message}`, "err");
-                }
-            }
-
-            function renderLibrary() {
-                const q = ($("libSearch").value || "").toLowerCase().trim();
-                const albumFilter = $("libAlbumFilter").value;
-                const rows = state.library.filter((t) => {
-                    if (albumFilter && (t.rel_dir || t.album) !== albumFilter) return false;
-                    if (!q) return true;
-                    return (
-                        (t.title || "").toLowerCase().includes(q) ||
-                        (t.artist || "").toLowerCase().includes(q) ||
-                        (t.album || "").toLowerCase().includes(q) ||
-                        (t.folder || "").toLowerCase().includes(q) ||
-                        (t.year || "").includes(q)
-                    );
-                });
-
-                const tbody = $("libTableBody");
-                if (!rows.length) {
-                    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">Ничего не найдено.</td></tr>`;
-                    return;
-                }
-
-                tbody.innerHTML = "";
-                for (const t of rows) {
-                    const tr = document.createElement("tr");
-                    const num = t.disc_raw ? `${t.disc_raw}-${t.track_raw || ""}` : (t.track_raw || "–");
-                    tr.innerHTML = `
-        <td class="mono">${esc(num)}</td>
-        <td><strong>${esc(t.title)}</strong></td>
-        <td style="color:var(--muted);" title="${esc(trackKey(t))}">${esc(t.album)}</td>
-        <td class="mono">${esc(t.year || "–")}</td>
-        <td class="mono">${esc(t.duration)}</td>
-        <td class="mono" style="font-size:11px;color:var(--muted);">${esc(t.format)}${t.bitrate_kbps ? ` · ${t.bitrate_kbps}k` : ""}</td>
-        <td class="actions">
-          <button class="sm" data-add="A">+ A</button>
-          <button class="sm" data-add="B">+ B</button>
-        </td>`;
-                    tr.querySelector('[data-add="A"]').addEventListener("click", () => addTrackFromLibrary("A", t));
-                    tr.querySelector('[data-add="B"]').addEventListener("click", () => addTrackFromLibrary("B", t));
-                    tbody.appendChild(tr);
-                }
-            }
-
-            function addTrackFromLibrary(side, trObj) {
-                const arr = side === "A" ? state.sideA : state.sideB;
-                arr.push({
-                    row_id: `${side}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-                    raw: trObj.title,
-                    album_hint: trObj.folder,
-                    disc_hint: trObj.disc,
-                    track_hint: trObj.track,
-                    title_hint: trObj.title,
-                    status: "exact",
-                    track: trObj,
-                    alternatives: [trObj],
-                    score: 100,
-                });
-                syncAutoFilenames();
-                renderSides();
-                toast(`Добавлено на сторону ${side}: ${trObj.title}`, "ok");
-            }
-
-            // -------------------------------------------------------------------------
-            // Дубли, счётчики и рендер сторон A/B
-            // -------------------------------------------------------------------------
-            function computeDuplicates() {
-                const byFile = new Map();
-                const byTitle = new Map();
-                const byCore = new Map();
-
-                const all = [...state.sideA, ...state.sideB];
-                for (const r of all) {
-                    if (!r.track) continue;
-                    const fp = trackKey(r.track);
-                    const tk = normTitleKey(r.track.title);
-                    const ck = coreTitleKey(r.track.title);
-                    if (fp) byFile.set(fp, (byFile.get(fp) || 0) + 1);
-                    if (tk) byTitle.set(tk, (byTitle.get(tk) || 0) + 1);
-                    if (ck) byCore.set(ck, (byCore.get(ck) || 0) + 1);
-                }
-                return { byFile, byTitle, byCore };
-            }
-
-            function renderSide(sideKey, rows, dups) {
-                const listEl = $(sideKey === "A" ? "listA" : "listB");
-                const metaEl = $(sideKey === "A" ? "metaA" : "metaB");
-                const remEl = $(sideKey === "A" ? "remA" : "remB");
-                const fillEl = $(sideKey === "A" ? "fillA" : "fillB");
-
-                const matched = rows.filter((r) => r.track);
-                const musicSec = matched.reduce((acc, r) => acc + (r.track.duration_sec || 0), 0);
-                const gapEst = getGapEstimate();
-                const estGapSec = matched.length > 1 ? (matched.length - 1) * gapEst : 0;
-                const totalSec = musicSec + estGapSec;
-                const limit = getTapeLimit();
-                const diff = limit - totalSec;
-
-                const gapNote = gapEst > 0 ? ` (+${estGapSec} с расчёт)` : "";
-                metaEl.textContent = `${rows.length} поз. · ${fmtTime(totalSec)}${gapNote}`;
-                if (diff >= 0) {
-                    remEl.textContent = `запас ${fmtTime(diff)}`;
-                    remEl.style.color = diff < 45 ? "var(--warn)" : "var(--green)";
-                } else {
-                    remEl.textContent = `перебор +${fmtTime(-diff)}`;
-                    remEl.style.color = "var(--red)";
-                }
-                const pct = limit > 0 ? Math.min(100, (totalSec / limit) * 100) : 0;
-                fillEl.style.width = `${pct.toFixed(1)}%`;
-                fillEl.className = "meter-fill" + (diff < 0 ? " over" : diff < 45 ? " near" : "");
-
-                listEl.innerHTML = "";
-                if (!rows.length) {
-                    listEl.innerHTML = `<div class="track-empty">Пусто — вставьте список выше или добавьте треки из «Медиатеки».</div>`;
-                    return { musicSec, totalSec, count: 0 };
-                }
-
-                rows.forEach((row, idx) => {
-                    const el = document.createElement("div");
-                    const tr = row.track;
-                    let dupBadge = "";
-                    let hasHardDup = false;
-                    if (tr) {
-                        const fp = trackKey(tr);
-                        const tk = normTitleKey(tr.title);
-                        const ck = coreTitleKey(tr.title);
-                        const fc = fp ? (dups.byFile.get(fp) || 0) : 0;
-                        const tc = tk ? (dups.byTitle.get(tk) || 0) : 0;
-                        const cc = ck ? (dups.byCore.get(ck) || 0) : 0;
-                        if (fc > 1) { dupBadge = `<span class="badge err">Дубль файла</span>`; hasHardDup = true; }
-                        else if (tc > 1) { dupBadge = `<span class="badge err">Дубль названия</span>`; hasHardDup = true; }
-                        else if (cc > 1) { dupBadge = `<span class="badge warn">Похожее название</span>`; }
-                    }
-
-                    el.className = `t-row status-${row.status}${hasHardDup ? " has-dup" : ""}`;
-
-                    let statusBadge = "";
-                    if (row.status === "exact") statusBadge = `<span class="badge ok">OK</span>`;
-                    else if (row.status === "ambiguous") statusBadge = `<span class="badge warn">Уточнить</span>`;
-                    else statusBadge = `<span class="badge err">Не найден</span>`;
-
-                    const numStr = String(idx + 1).padStart(2, "0");
-                    let mainHtml = "";
-                    if (tr) {
-                        const tNum = tr.disc_raw ? `${tr.disc_raw}-${tr.track_raw || ""}` : (tr.track_raw || "–");
-                        const brWarn = tr.bitrate_kbps >= 1000 ? ` · <span style="color:var(--warn);">${tr.bitrate_kbps} kbps</span>` : (tr.bitrate_kbps ? ` · ${tr.bitrate_kbps} kbps` : "");
-                        mainHtml = `
-          <div class="t-title"><span>${esc(tr.title)}</span>${statusBadge}${dupBadge}</div>
-          <div class="t-sub" title="${esc(trackKey(tr))}">${esc(tr.album)}${tr.year ? ` (${esc(tr.year)})` : ""} · №${esc(tNum)} · ${esc(tr.format)}${brWarn}</div>
-        `;
-                    } else {
-                        mainHtml = `
-          <div class="t-title"><span>${esc(row.title_hint || row.raw)}</span>${statusBadge}</div>
-          <div class="t-sub">Исходная строка: ${esc(row.raw)}</div>
-        `;
-                    }
-
-                    // Селектор смены версии / ручного выбора
-                    const altWrap = document.createElement("div");
-                    const sel = document.createElement("select");
-                    sel.className = "t-alt-select";
-                    const candidates = (row.alternatives && row.alternatives.length) ? row.alternatives : [];
-                    if (candidates.length > 1 || row.status !== "exact") {
-                        if (!tr) {
-                            const ph = document.createElement("option");
-                            ph.value = "";
-                            ph.textContent = candidates.length ? "— Выберите совпадение —" : "— Выберите трек из медиатеки —";
-                            sel.appendChild(ph);
-                        }
-                        const pool = candidates.length ? candidates : state.library;
-                        for (const c of pool) {
-                            const opt = document.createElement("option");
-                            const cKey = trackKey(c);
-                            opt.value = cKey;
-                            const tn = c.disc_raw ? `${c.disc_raw}-${c.track_raw || ""}` : (c.track_raw || "–");
-                            opt.textContent = `${c.title} — ${c.album}${c.year ? ` (${c.year})` : ""} [№${tn}, ${c.duration}]`;
-                            if (tr && cKey === trackKey(tr)) opt.selected = true;
-                            sel.appendChild(opt);
-                        }
-                        sel.addEventListener("change", () => {
-                            const chosen = pool.find((x) => trackKey(x) === sel.value)
-                                || state.library.find((x) => trackKey(x) === sel.value);
-                            if (chosen) {
-                                row.track = chosen;
-                                row.status = "exact";
-                                syncAutoFilenames();
-                                renderSides();
-                            }
-                        });
-                        altWrap.appendChild(sel);
-                    }
-
-                    el.innerHTML = `
-        <div class="t-num">${numStr}</div>
-        <div class="t-body">${mainHtml}</div>
-        <div class="t-right">
-          <div class="t-dur">${tr ? esc(tr.duration) : "–:–"}</div>
-          <div class="t-actions">
-            <button title="Вверх" data-act="up" ${idx === 0 ? "disabled" : ""}>↑</button>
-            <button title="Вниз" data-act="down" ${idx === rows.length - 1 ? "disabled" : ""}>↓</button>
-            <button title="Перенести на другую сторону" data-act="move">${sideKey === "A" ? "→B" : "←A"}</button>
-            <button title="Убрать" data-act="del">✕</button>
-          </div>
-        </div>`;
-
-                    if (altWrap.firstChild) el.querySelector(".t-body").appendChild(altWrap);
-
-                    el.querySelector('[data-act="up"]').addEventListener("click", () => {
-                        if (idx > 0) { [rows[idx - 1], rows[idx]] = [rows[idx], rows[idx - 1]]; renderSides(); }
-                    });
-                    el.querySelector('[data-act="down"]').addEventListener("click", () => {
-                        if (idx < rows.length - 1) { [rows[idx + 1], rows[idx]] = [rows[idx], rows[idx + 1]]; renderSides(); }
-                    });
-                    el.querySelector('[data-act="move"]').addEventListener("click", () => {
-                        const [item] = rows.splice(idx, 1);
-                        (sideKey === "A" ? state.sideB : state.sideA).push(item);
-                        syncAutoFilenames();
-                        renderSides();
-                    });
-                    el.querySelector('[data-act="del"]').addEventListener("click", () => {
-                        rows.splice(idx, 1);
-                        syncAutoFilenames();
-                        renderSides();
-                    });
-
-                    listEl.appendChild(el);
-                });
-
-                return { musicSec, totalSec, count: rows.length };
-            }
-
-            function renderSides() {
-                const dups = computeDuplicates();
-                const resA = renderSide("A", state.sideA, dups);
-                const resB = renderSide("B", state.sideB, dups);
-                let hardDupCount = 0;
-                for (const c of dups.byFile.values()) if (c > 1) hardDupCount += c - 1;
-                const titleOnlyDups = [...dups.byTitle.values()].reduce((acc, c) => acc + (c > 1 ? c - 1 : 0), 0);
-                const shownDups = Math.max(hardDupCount, titleOnlyDups);
-                const missing = [...state.sideA, ...state.sideB].filter((r) => !r.track).length;
-                const dupColor = shownDups ? "var(--red)" : "var(--green)";
-                const missNote = missing ? ` · <span style="color:var(--red);">не найдено: ${missing}</span>` : "";
-
-                $("cassetteSummary").innerHTML =
-                    `Итого: <strong>${resA.count + resB.count} треков</strong> · ` +
-                    `<strong>${fmtTime(resA.totalSec + resB.totalSec)}</strong> · ` +
-                    `дублей: <strong style="color:${dupColor};">${shownDups}</strong>${missNote}`;
-            }
-
-            // -------------------------------------------------------------------------
-            // Парсинг / Импорт / Сохранение .m3u
-            // -------------------------------------------------------------------------
-            async function parseAndMatch() {
-                if (!state.root) { toast("Папка Music не найдена.", "err"); return; }
-                const textA = $("pasteA").value;
-                const textB = $("pasteB").value;
-                if (!textA.trim() && !textB.trim()) {
-                    toast("Вставьте список хотя бы для одной стороны.", "err");
-                    return;
-                }
-                try {
-                    if (!state.library.length) await scanCurrentTarget(false);
-                    const data = await api("/api/parse-and-match", {
-                        method: "POST",
-                        body: JSON.stringify({ root: state.root, rel: state.rel, text_a: textA, text_b: textB }),
-                    });
-                    if (data.detected_split) {
-                        $("pasteA").value = data.split_text_a || "";
-                        $("pasteB").value = data.split_text_b || "";
-                        toast("Автоматически разделил вставленный текст на Сторону A и Сторону B.", "ok");
-                    }
-                    state.sideA = data.side_a;
-                    state.sideB = data.side_b;
-                    syncAutoFilenames();
-                    savePrefs();
-                    renderSides();
-
-                    const amb = [...state.sideA, ...state.sideB].filter((r) => r.status === "ambiguous").length;
-                    const nf = [...state.sideA, ...state.sideB].filter((r) => r.status === "not_found").length;
-                    toast(`Сопоставлено: A=${state.sideA.length}, B=${state.sideB.length}` +
-                        (amb ? ` · уточнить: ${amb}` : "") + (nf ? ` · не найдено: ${nf}` : ""), nf ? "err" : "ok");
-                } catch (err) {
-                    toast(`Ошибка сопоставления: ${err.message}`, "err");
-                }
-            }
-
-            async function importFromMakeM3U() {
-                try {
-                    const data = await api("/api/import-make-m3u");
-                    if (data.rel_from_root && state.root) {
-                        state.rel = data.rel_from_root;
-                        await scanCurrentTarget(false);
-                    }
-                    $("pasteA").value = data.text_a || "";
-                    $("pasteB").value = data.text_b || "";
-                    await parseAndMatch();
-                } catch (err) {
-                    toast(`Не удалось загрузить make_m3u.py: ${err.message}`, "err");
-                }
-            }
-
-            async function saveSide(sideKey, forceOverwrite = false) {
-                if (!state.root) {
-                    toast("Папка Music не найдена.", "err");
-                    return false;
-                }
-                const rows = sideKey === "A" ? state.sideA : state.sideB;
-                const fileInput = $(sideKey === "A" ? "fileA" : "fileB");
-                const filename = (fileInput.value.trim() || buildSideFilename(sideKey, rows));
-                fileInput.value = filename;
-                const missing = rows.filter((r) => !r.track || !trackKey(r.track));
-                if (!rows.length) {
-                    toast(`Сторона ${sideKey} пуста.`, "err");
-                    return false;
-                }
-                if (missing.length) {
-                    toast(`На стороне ${sideKey} есть ненайденные треки (${missing.length}). Уточните или удалите их.`, "err");
-                    return false;
-                }
-                const trackRels = rows.map((r) => trackKey(r.track));
-                const tracksFromRoot = rows.every((r) => Boolean(r.track?.rel_from_root));
-                try {
-                    const res = await api("/api/save-m3u", {
-                        method: "POST",
-                        body: JSON.stringify({
-                            root: state.root,
-                            rel: state.rel,
-                            filename,
-                            track_rels: trackRels,
-                            tracks_from_root: tracksFromRoot,
-                            save_in_common_parent: true,
-                            overwrite: forceOverwrite,
-                        }),
-                    });
-                    if (res.filename) fileInput.value = res.filename;
-                    savePrefs();
-                    const savedTarget = res.save_rel
-                        ? `${res.save_rel}/${res.filename}`
-                        : (res.path || res.filename);
-                    const movedNote = res.moved_to_common_parent ? " (в общую родительскую папку)" : "";
-                    toast(
-                        `Сохранено: ${savedTarget}${movedNote} (${res.track_count} треков, ${res.total_duration}). Если Pioneer N-50A не обновил список — перезапустите Media Server на Keenetic.`,
-                        "ok"
-                    );
-                    return true;
-                } catch (err) {
-                    if (err.status === 409 && !forceOverwrite) {
-                        askConfirm(
-                            "Файл уже существует",
-                            `<p>${esc(err.message || `Перезаписать существующий плейлист «${filename}»?`)}</p>`,
-                            "Перезаписать",
-                            async () => { await saveSide(sideKey, true); },
-                            false
-                        );
-                        return false;
-                    }
-                    toast(`Ошибка сохранения: ${err.message}`, "err");
-                    return false;
-                }
-            }
-
-            // -------------------------------------------------------------------------
-            // J-card
-            // -------------------------------------------------------------------------
-            function buildJCardText() {
-                const firstArtist = state.sideA.find((r) => r.track)?.track?.artist || state.sideB.find((r) => r.track)?.track?.artist || "ARTIST";
-                const artist = ($("jcardArtist").value || firstArtist).trim();
-                const subtitle = ($("jcardSubtitle").value || "Selected Works").trim();
-
-                const yearsA = state.sideA.filter((r) => r.track?.year).map((r) => r.track.year);
-                const yearsB = state.sideB.filter((r) => r.track?.year).map((r) => r.track.year);
-                const allYears = [...yearsA, ...yearsB].sort();
-                const span = allYears.length ? (allYears[0] === allYears[allYears.length - 1] ? allYears[0] : `${allYears[0]}–${allYears[allYears.length - 1]}`) : "";
-
-                const durA = state.sideA.reduce((a, r) => a + (r.track?.duration_sec || 0), 0);
-                const durB = state.sideB.reduce((a, r) => a + (r.track?.duration_sec || 0), 0);
-                const padRow = (i, title, dur) => {
-                    const left = `${String(i + 1).padStart(2, "0")}. ${title}`;
-                    const gap = Math.max(2, 40 - left.length - dur.length);
-                    return `${left}${" ".repeat(gap)}${dur}`;
-                };
-                const yearLegend = (rows) => {
-                    const byYr = new Map();
-                    rows.forEach((r, idx) => {
-                        const y = r.track?.year;
-                        if (!y) return;
-                        if (!byYr.has(y)) byYr.set(y, []);
-                        byYr.get(y).push(String(idx + 1).padStart(2, "0"));
-                    });
-                    return [...byYr.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([y, nums]) => `[${nums.join(",")}] ${y}`).join(" · ");
-                };
-
-                const lines = [
-                    "[SPINE]",
-                    `${artist.toUpperCase()}${span ? " — " + span : ""}              C-90`,
-                    "",
-                    "[FRONT]",
-                    artist.toUpperCase(),
-                    span ? `${subtitle} (${span})` : subtitle,
-                    `C-90  |  ${fmtTime(durA + durB)}`,
-                    "",
-                    `SIDE A${" ".repeat(Math.max(2, 40 - 6 - fmtTime(durA).length))}${fmtTime(durA)}`,
-                    ...state.sideA.map((r, i) => padRow(i, r.track?.title || r.title_hint || r.raw, r.track?.duration || "?:??")),
-                    "",
-                    `SIDE B${" ".repeat(Math.max(2, 40 - 6 - fmtTime(durB).length))}${fmtTime(durB)}`,
-                    ...state.sideB.map((r, i) => padRow(i, r.track?.title || r.title_hint || r.raw, r.track?.duration || "?:??")),
-                    "",
-                    "Source: Lossless / FLAC",
-                    "Chain:  Pioneer N-50A → Sony TC-K970ES",
-                    "Tape:   __________________  Type: I / II / IV",
-                    "NR:     Dolby Off / B / C   Level: _____ dB",
-                    "Date:   ____-__-__",
-                ];
-                const legA = yearLegend(state.sideA);
-                const legB = yearLegend(state.sideB);
-                if (legA) lines.push("", `A: ${legA}`);
-                if (legB) lines.push(`B: ${legB}`);
-                $("jcardOutput").textContent = lines.join("\n");
-            }
-
-            // -------------------------------------------------------------------------
-            // Вкладка «Очистка плейлистов»
-            // -------------------------------------------------------------------------
-            function renderExtCheckboxes() {
-                const wrap = $("extChecks");
-                wrap.innerHTML = "";
-                for (const ext of state.extensions) {
-                    const lbl = document.createElement("label");
-                    const checked = true;
-                    lbl.innerHTML = `<input type="checkbox" value="${esc(ext)}" ${checked ? "checked" : ""} /> <span>${esc(ext)}</span>`;
-                    wrap.appendChild(lbl);
-                }
-            }
-
-            function getSelectedExtensions() {
-                return [...document.querySelectorAll('#extChecks input[type="checkbox"]:checked')].map((el) => el.value);
-            }
-
-            async function scanPlaylists() {
-                if (!state.root) { toast("Папка Music не найдена.", "err"); return; }
-                const scopeRel = $("plScope").value === "current" ? state.rel : "";
-                const exts = getSelectedExtensions();
-                $("plSummary").textContent = "Сканирование каталогов…";
-                try {
-                    const data = await api("/api/playlists/scan", {
-                        method: "POST",
-                        body: JSON.stringify({ root: state.root, rel: scopeRel, extensions: exts }),
-                    });
-                    state.playlists = data.items;
-                    state.selectedPl.clear();
-                    $("plCountPill").textContent = String(data.count);
-                    $("plSummary").textContent = `Область: ${data.scan_dir} · Найдено файлов: ${data.count} (${data.total_size})`;
-                    renderPlaylists();
-                } catch (err) {
-                    $("plSummary").textContent = `Ошибка: ${err.message}`;
-                    toast(`Ошибка сканирования плейлистов: ${err.message}`, "err");
-                }
-            }
-
-            function getFilteredPlaylists() {
-                const q = ($("plSearch").value || "").toLowerCase().trim();
-                if (!q) return state.playlists;
-                return state.playlists.filter((p) => p.rel_path.toLowerCase().includes(q));
-            }
-
-            function updatePlDeleteButton() {
-                const n = state.selectedPl.size;
-                const btn = $("btnPlDeleteSelected");
-                btn.disabled = n === 0;
-                btn.textContent = `Удалить выбранные (${n})`;
-            }
-
-            function renderPlaylists() {
-                const tbody = $("plTableBody");
-                const items = getFilteredPlaylists();
-                if (!items.length) {
-                    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:22px;">Файлы плейлистов не найдены.</td></tr>`;
-                    updatePlDeleteButton();
-                    return;
-                }
-
-                tbody.innerHTML = "";
-                for (const p of items) {
-                    const tr = document.createElement("tr");
-                    const checked = state.selectedPl.has(p.rel_path);
-                    tr.innerHTML = `
-        <td><input type="checkbox" ${checked ? "checked" : ""} /></td>
-        <td class="mono" style="font-size:12px;">${esc(p.rel_path)}</td>
-        <td class="mono">${p.entry_count ?? "н/д"}</td>
-        <td class="mono">${esc(p.size)}</td>
-        <td class="mono" style="color:var(--muted);">${esc(p.mtime)}</td>
-        <td>${p.has_appledouble ? `<span class="badge warn">+ ._*</span>` : `<span style="color:var(--muted);">—</span>`}</td>
-        <td class="actions">
-          <button class="sm" data-act="prev">Просмотр</button>
-          <button class="sm danger" data-act="del">Удалить</button>
-        </td>`;
-                    tr.querySelector('input[type="checkbox"]').addEventListener("change", (ev) => {
-                        if (ev.target.checked) state.selectedPl.add(p.rel_path);
-                        else state.selectedPl.delete(p.rel_path);
-                        updatePlDeleteButton();
-                    });
-                    tr.querySelector('[data-act="prev"]').addEventListener("click", () => previewPlaylist(p.rel_path));
-                    tr.querySelector('[data-act="del"]').addEventListener("click", () => confirmDeletePlaylists([p.rel_path]));
-                    tbody.appendChild(tr);
-                }
-                updatePlDeleteButton();
-            }
-
-            async function previewPlaylist(relPath) {
-                try {
-                    const data = await api("/api/playlists/preview", {
-                        method: "POST",
-                        body: JSON.stringify({ root: state.root, rel_path: relPath }),
-                    });
-                    $("previewTitle").textContent = data.name;
-                    $("previewMeta").textContent = `${data.rel_path} · ${data.size} · записей: ${data.entry_count ?? "н/д"}` + (data.truncated ? " (показано начало файла)" : "");
-                    $("previewContent").textContent = data.content || "(файл пуст)";
-                    openModal("previewModal");
-                } catch (err) {
-                    toast(`Ошибка предпросмотра: ${err.message}`, "err");
-                }
-            }
-
-            function confirmDeletePlaylists(relPaths) {
-                if (!relPaths.length) return;
-                const listHtml = relPaths.slice(0, 20).map((p) => `<li><code>${esc(p)}</code></li>`).join("");
-                const extra = relPaths.length > 20 ? `<li>…и ещё ${relPaths.length - 20}</li>` : "";
-                askConfirm(
-                    `Удалить плейлистов: ${relPaths.length}`,
-                    `<p>Файлы будут безвозвратно удалены (вместе с парными файлами <code>._*</code>, если они есть рядом):</p><ul style="margin:8px 0 0 18px;font-size:12px;">${listHtml}${extra}</ul>`,
-                    `Удалить (${relPaths.length})`,
-                    async () => {
-                        try {
-                            const res = await api("/api/playlists/delete", {
-                                method: "POST",
-                                body: JSON.stringify({ root: state.root, rel_paths: relPaths, confirmed: true }),
-                            });
-                            const errCount = res.errors.length;
-                            toast(
-                                `Удалено: ${res.deleted.length}` +
-                                (res.sidecars_deleted ? ` (AppleDouble ._* — ${res.sidecars_deleted})` : "") +
-                                (errCount ? ` · ошибок: ${errCount}` : "") +
-                                ". Для обновления списка на Pioneer N-50A перезапустите Media Server на Keenetic.",
-                                errCount ? "err" : "ok"
-                            );
-                            await scanPlaylists();
-                        } catch (err) {
-                            toast(`Ошибка удаления: ${err.message}`, "err");
-                        }
-                    },
-                    true
-                );
-            }
-
-            // -------------------------------------------------------------------------
-            // Инициализация событий
-            // -------------------------------------------------------------------------
-            async function init() {
-                document.querySelectorAll(".tab-btn").forEach((btn) =>
-                    btn.addEventListener("click", () => switchTab(btn.dataset.tab))
-                );
-                document.querySelectorAll("[data-close]").forEach((btn) =>
-                    btn.addEventListener("click", () => closeModal(btn.dataset.close))
-                );
-                document.querySelectorAll(".modal-backdrop").forEach((bd) =>
-                    bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.remove("open"); })
-                );
-                document.querySelectorAll("[data-goto-lib]").forEach((btn) =>
-                    btn.addEventListener("click", () => switchTab("library"))
-                );
-
-                $("btnConfirmOk").addEventListener("click", async () => {
-                    const cb = state.confirmCallback;
-                    state.confirmCallback = null;
-                    closeModal("confirmModal");
-                    if (cb) await cb();
-                });
-
-                $("btnTogglePaste").addEventListener("click", () => {
-                    const body = $("pasteBody");
-                    const hidden = body.style.display === "none";
-                    body.style.display = hidden ? "block" : "none";
-                    $("btnTogglePaste").textContent = hidden ? "Свернуть" : "Развернуть";
-                });
-
-                $("tapePreset").addEventListener("change", () => {
-                    $("customLimit").style.display = $("tapePreset").value === "custom" ? "inline-block" : "none";
-                    renderSides();
-                    savePrefs();
-                });
-                $("customLimit").addEventListener("input", renderSides);
-                $("gapEstimate").addEventListener("change", renderSides);
-
-                $("btnPickFolder").addEventListener("click", () => openFolderBrowser(state.rel));
-                $("btnBrowseUp").addEventListener("click", () => loadBrowseDir($("btnBrowseUp").dataset.parent));
-                $("btnUseCurrentDir").addEventListener("click", async () => {
-                    state.rel = state.browseRel;
-                    closeModal("folderModal");
-                    await scanCurrentTarget(false);
-                });
-
-                $("rootSelect").addEventListener("change", async () => {
-                    state.root = $("rootSelect").value;
-                    state.rel = "";
-                    await scanCurrentTarget(false);
-                });
-
-                $("btnParseMatch").addEventListener("click", parseAndMatch);
-                $("btnImportMakeM3U").addEventListener("click", importFromMakeM3U);
-                $("fileA").addEventListener("input", () => {
-                    state.autoFileA = !$("fileA").value.trim();
-                    savePrefs();
-                });
-                $("fileB").addEventListener("input", () => {
-                    state.autoFileB = !$("fileB").value.trim();
-                    savePrefs();
-                });
-                $("btnClearSides").addEventListener("click", () => {
-                    state.sideA = []; state.sideB = []; syncAutoFilenames(); renderSides();
-                });
-                $("btnSaveA").addEventListener("click", () => saveSide("A"));
-                $("btnSaveB").addEventListener("click", () => saveSide("B"));
-                $("btnSaveBoth").addEventListener("click", async () => {
-                    if (!state.sideA.length && !state.sideB.length) {
-                        toast("Обе стороны пусты.", "err");
-                        return;
-                    }
-                    if (state.sideA.length) {
-                        const okA = await saveSide("A");
-                        if (!okA) return;
-                    }
-                    if (state.sideB.length) {
-                        await saveSide("B");
-                    }
-                });
-
-                $("btnJCard").addEventListener("click", () => { buildJCardText(); openModal("jcardModal"); });
-                $("jcardArtist").addEventListener("input", buildJCardText);
-                $("jcardSubtitle").addEventListener("input", buildJCardText);
-                $("btnCopyJCard").addEventListener("click", async () => {
-                    try {
-                        await navigator.clipboard.writeText($("jcardOutput").textContent);
-                        toast("Текст J-card скопирован в буфер обмена.", "ok");
-                    } catch (err) {
-                        toast(`Не удалось скопировать: ${err.message}`, "err");
-                    }
-                });
-
-                $("libSearch").addEventListener("input", renderLibrary);
-                $("libAlbumFilter").addEventListener("change", renderLibrary);
-                $("btnRescanLib").addEventListener("click", () => scanCurrentTarget(true));
-                $("btnExportTracklist").addEventListener("click", async () => {
-                    try {
-                        const res = await api("/api/export-tracklist", {
-                            method: "POST",
-                            body: JSON.stringify({ root: state.root, rel: state.rel }),
-                        });
-                        state.lastMd = res.md_text || "";
-                        $("btnCopyMd").disabled = !state.lastMd;
-                        toast(`Экспортировано в tracklists.json и tracklists.md. ${res.stdout.split("\n")[0] || ""}`, "ok");
-                    } catch (err) {
-                        toast(`Ошибка export_tracklist.py: ${err.message}`, "err");
-                    }
-                });
-                $("btnCopyMd").addEventListener("click", async () => {
-                    if (!state.lastMd) return;
-                    try {
-                        await navigator.clipboard.writeText(state.lastMd);
-                        toast("Содержимое tracklists.md скопировано.", "ok");
-                    } catch (err) {
-                        toast(`Не удалось скопировать: ${err.message}`, "err");
-                    }
-                });
-
-                $("btnScanPlaylists").addEventListener("click", scanPlaylists);
-                $("plSearch").addEventListener("input", renderPlaylists);
-                $("btnPlSelectAll").addEventListener("click", () => {
-                    for (const p of getFilteredPlaylists()) state.selectedPl.add(p.rel_path);
-                    renderPlaylists();
-                });
-                $("btnPlClearSel").addEventListener("click", () => {
-                    state.selectedPl.clear();
-                    renderPlaylists();
-                });
-                $("btnPlDeleteSelected").addEventListener("click", () => {
-                    confirmDeletePlaylists([...state.selectedPl]);
-                });
-
-                // Загрузка конфигурации
-                const prefs = loadPrefs();
-                if (prefs.fileA && !isLegacyMixtapeName(prefs.fileA)) {
-                    $("fileA").value = prefs.fileA;
-                    state.autoFileA = prefs.autoFileA === true;
-                }
-                if (prefs.fileB && !isLegacyMixtapeName(prefs.fileB)) {
-                    $("fileB").value = prefs.fileB;
-                    state.autoFileB = prefs.autoFileB === true;
-                }
-                if (prefs.tapePreset) {
-                    $("tapePreset").value = prefs.tapePreset;
-                    $("customLimit").style.display = prefs.tapePreset === "custom" ? "inline-block" : "none";
-                }
-                if (prefs.customLimit) $("customLimit").value = prefs.customLimit;
-
-                try {
-                    const cfg = await api("/api/config");
-                    state.roots = cfg.roots;
-                    state.root = cfg.active_root || "";
-                    state.extensions = cfg.extensions || [];
-                    renderExtCheckboxes();
-
-                    const rs = $("rootSelect");
-                    if (state.roots.length) {
-                        rs.innerHTML = state.roots.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
-                        rs.value = state.root;
-                    } else {
-                        rs.innerHTML = `<option value="">Шара Music не подключена</option>`;
-                        toast("Не найден ни /Volumes/MediaServer/Music, ни /Volumes/MediaServer-1/Music.", "err");
-                    }
-
-                    if (!cfg.has_make_m3u) $("btnImportMakeM3U").disabled = true;
-
-                    const startRel = prefs.rel || cfg.make_m3u_rel_root || "";
-                    if (state.root && startRel) {
-                        state.rel = startRel;
-                        await scanCurrentTarget(false);
-                    } else {
-                        updateTargetChip();
-                    }
-                    renderSides();
-                } catch (err) {
-                    toast(`Ошибка инициализации: ${err.message}`, "err");
-                }
-            }
-
-            init();
-        })();
-    </script>
+    <script type="module" src="/static/js/main.js"></script>
 </body>
 
 </html>

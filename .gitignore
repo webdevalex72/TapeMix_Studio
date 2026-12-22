@@ -1,8 +1,19 @@
 # Generated tracklists and playlists
-tracklists-*.md
-tracklists-*.json
+tracklists*.md
+tracklists*.json
+tracklists*.txt
+*.txt
+!requirements.txt
 *.m3u
 *.m3u8
+old_files/
+
+# Local SQLite databases
+music_catalog.db
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
 
 # Python
 __pycache__/
@@ -45,5 +56,6 @@ desktop.ini
 # Logs & temporary files
 *.log
 *.tmp
+~tapemix_*
 
 pyrefly.toml
