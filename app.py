@@ -118,6 +118,7 @@ def build_container(settings: AppSettings) -> AppContainer:
             root_guard,
             release_locator,
             audio_scanner,
+            single_scanner=audio_scanner,
         ),
         # Playlists
         scan_playlists=ScanPlaylists(root_guard, playlist_repo),

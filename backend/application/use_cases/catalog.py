@@ -17,6 +17,7 @@ from backend.application.ports import (
     LocatedTrackResult,
     MusicRootPort,
     ReleaseDirLocatorPort,
+    SingleFileScannerPort,
 )
 from backend.domain.errors import NotFoundError, SecurityBoundaryError
 from backend.domain.m3u_rules import estimate_total_duration
@@ -266,13 +267,15 @@ class LocateCatalogTrack:
     Находит реальный аудиофайл на диске для записи из music_catalog.db,
     чтобы кнопку «+ A / + B» можно было сразу использовать для сборки .m3u.
 
-    Порядок поиска (Шаг 7A / ADR-001):
-      1. Если задан `file_rel_path`: валидируем путь, проверяем родительскую папку
-         через `roots.resolve_subdir` (без обхода сети через `locator`) и ищем
-         точное совпадение по `rel_from_root` (с NFC/NFD-нормализацией).
-      2. Если файл переименован внутри той же папки — пытаемся сопоставить трек
-         через `match_entries`.
-      3. Если `file_rel_path` отсутствует или папка была перенесена (`NotFoundError`) —
+    Порядок поиска (Шаг 7A / ADR-001 + SingleFileScannerPort):
+      1. Если задан `file_rel_path`: валидируем путь и проверяем родительскую папку
+         через `roots.resolve_subdir` (без обхода сети через `locator`).
+      2. Если передан `single_scanner`: читаем строго один целевой файл без обхода
+         соседних треков папки.
+      3. Если `single_scanner` не задан или вернул `None` (переименование / NFD):
+         сканируем родительскую папку, ищем точное совпадение (NFC/NFD) или матчим
+         трек через `match_entries`.
+      4. Если `file_rel_path` отсутствует или папка была перенесена (`NotFoundError`) —
          используем fallback через `locator.find_release_dir(rel_path, folder)`.
       Нарушения безопасности (`SecurityBoundaryError`) никогда не подавляются.
     """
@@ -282,10 +285,13 @@ class LocateCatalogTrack:
         roots: MusicRootPort,
         locator: ReleaseDirLocatorPort,
         scanner: AudioScannerPort,
+        *,
+        single_scanner: SingleFileScannerPort | None = None,
     ) -> None:
         self._roots = roots
         self._locator = locator
         self._scanner = scanner
+        self._single_scanner = single_scanner
 
     def _build_entry(
         self,
@@ -345,6 +351,12 @@ class LocateCatalogTrack:
                 target = None
 
             if target is not None:
+                if self._single_scanner is not None:
+                    filename = PurePosixPath(norm_file_rel).name
+                    exact_single = self._single_scanner.scan_file(root_path, target / filename)
+                    if exact_single is not None:
+                        return LocatedTrackResult(rel=direct_dir_rel, track=exact_single)
+
                 scanned = self._scanner.scan_directory(root_path, target, force=False)
                 exact = _find_exact_track_by_rel(scanned.tracks, norm_file_rel)
                 if exact is not None:

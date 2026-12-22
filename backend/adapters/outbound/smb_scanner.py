@@ -2,7 +2,8 @@
 """
 Адаптеры чтения медиатеки на диске / SMB:
   - `FilesystemFolderBrowser` — реализует `FolderBrowserPort`.
-  - `SmbAudioScanner`         — реализует `AudioScannerPort` с потокобезопасным кэшем и TTL.
+  - `SmbAudioScanner`         — реализует `AudioScannerPort` и `SingleFileScannerPort`
+                                с потокобезопасным кэшем и TTL.
 
 УЛУЧШЕНИЯ ОТНОСИТЕЛЬНО СТАРОГО `app.py`:
   1. Никакого глобального мутабельного словаря `_SCAN_CACHE`: кэш инкапсулирован и
@@ -17,11 +18,13 @@ from __future__ import annotations
 import os
 import threading
 import time
+import unicodedata
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
-from backend.domain.errors import InfrastructureError
+from backend.domain.errors import InfrastructureError, SecurityBoundaryError
+from backend.domain.m3u_rules import is_path_within_root
 from backend.domain.models import DirEntry, FolderListing, LibraryScanResult, Track
 from backend.domain.text_norm import fmt_time, parse_track_no
 
@@ -41,6 +44,7 @@ class FilesystemFolderBrowser:
         self._skip_dirs = frozenset(name.lower() for name in skip_dirs)
 
     def list_folder(self, root: Path, target: Path) -> FolderListing:
+        """Возвращает список подпапок и флаги наличия аудио, .cue и tracklists.json."""
         norm_rel = (
             ""
             if target == root
@@ -100,12 +104,14 @@ class FilesystemFolderBrowser:
 
 @dataclass(frozen=True)
 class _CacheEntry:
+    """Элемент TTL-кэша результатов сканирования директории."""
+
     expires_at: float
     result: LibraryScanResult
 
 
 class SmbAudioScanner:
-    """Сканирует аудиофайлы в папке подборки и кэширует метаданные в памяти."""
+    """Сканирует аудиофайлы (папкой или по одному файлу) и кэширует метаданные в памяти."""
 
     def __init__(
         self,
@@ -132,6 +138,55 @@ class SmbAudioScanner:
             else:
                 self._scan_cache.pop(str(target), None)
 
+    def _build_track(
+        self,
+        root: Path,
+        target: Path,
+        audio_path: Path,
+    ) -> tuple[Track, float] | None:
+        """Читает теги одного файла и возвращает пару (Track, сырая длительность в секундах)."""
+        try:
+            meta = self._metadata_reader(audio_path)
+        except OSError:
+            return None
+        if meta is None:
+            return None
+
+        current_dir = audio_path.parent
+        rel_from_target = os.path.relpath(audio_path, start=target).replace(os.sep, "/")
+        rel_from_root = os.path.relpath(audio_path, start=root).replace(os.sep, "/")
+        rel_dir = os.path.relpath(current_dir, start=target).replace(os.sep, "/")
+        if rel_dir == ".":
+            rel_dir = ""
+
+        disc_no = parse_track_no(meta.disc)
+        track_no = parse_track_no(meta.track)
+        album_label = meta.album or current_dir.name
+
+        track = Track(
+            id=rel_from_root,
+            rel_from_target=rel_from_target,
+            rel_from_root=rel_from_root,
+            folder=current_dir.name,
+            rel_dir=rel_dir,
+            filename=audio_path.name,
+            disc=disc_no,
+            disc_raw=meta.disc,
+            track=track_no,
+            track_raw=meta.track,
+            title=meta.title or audio_path.stem,
+            artist=meta.artist or meta.album_artist,
+            album=album_label,
+            year=meta.year,
+            duration_sec=round(meta.duration_sec, 2),
+            duration=fmt_time(meta.duration_sec),
+            format=meta.format,
+            bitrate_kbps=meta.bitrate_kbps,
+            sample_rate=meta.sample_rate,
+            bit_depth=meta.bit_depth,
+        )
+        return track, float(meta.duration_sec)
+
     def scan_directory(
         self,
         root: Path,
@@ -139,6 +194,7 @@ class SmbAudioScanner:
         *,
         force: bool = False,
     ) -> LibraryScanResult:
+        """Рекурсивно сканирует папку, строит сводку и обновляет потокобезопасный кэш."""
         cache_key = str(target)
         now = time.monotonic()
 
@@ -198,51 +254,16 @@ class SmbAudioScanner:
                 )
 
             for af in audio_files:
-                try:
-                    meta = self._metadata_reader(af)
-                except OSError:
+                built = self._build_track(root, target, af)
+                if built is None:
                     continue
-                if meta is None:
-                    continue
+                track, raw_duration_sec = built
 
-                rel_from_target = os.path.relpath(af, start=target).replace(os.sep, "/")
-                rel_from_root = os.path.relpath(af, start=root).replace(os.sep, "/")
-                rel_dir = os.path.relpath(current_dir, start=target).replace(os.sep, "/")
-                if rel_dir == ".":
-                    rel_dir = ""
-
-                disc_no = parse_track_no(meta.disc)
-                track_no = parse_track_no(meta.track)
-                album_label = meta.album or current_dir.name
-                albums_seen.add(rel_dir or album_label)
-                if meta.format:
-                    formats_seen.add(meta.format)
-                total_sec += meta.duration_sec
-
-                tracks.append(
-                    Track(
-                        id=rel_from_root,
-                        rel_from_target=rel_from_target,
-                        rel_from_root=rel_from_root,
-                        folder=current_dir.name,
-                        rel_dir=rel_dir,
-                        filename=af.name,
-                        disc=disc_no,
-                        disc_raw=meta.disc,
-                        track=track_no,
-                        track_raw=meta.track,
-                        title=meta.title or af.stem,
-                        artist=meta.artist or meta.album_artist,
-                        album=album_label,
-                        year=meta.year,
-                        duration_sec=round(meta.duration_sec, 2),
-                        duration=fmt_time(meta.duration_sec),
-                        format=meta.format,
-                        bitrate_kbps=meta.bitrate_kbps,
-                        sample_rate=meta.sample_rate,
-                        bit_depth=meta.bit_depth,
-                    )
-                )
+                albums_seen.add(track.rel_dir or track.album)
+                if track.format:
+                    formats_seen.add(track.format)
+                total_sec += raw_duration_sec
+                tracks.append(track)
 
         tracks.sort(
             key=lambda t: (
@@ -284,6 +305,71 @@ class SmbAudioScanner:
                 root_durations[tr.rel_from_root] = float(tr.duration_sec)
 
         return result
+
+    def scan_file(self, root: Path, audio_path: Path) -> Track | None:
+        """
+        Читает метаданные строго одного аудиофайла без обхода соседних файлов папки.
+        Проверяет границы корня Music и запрещает симлинки (`SecurityBoundaryError`).
+        """
+        try:
+            resolved_root = root.resolve(strict=False)
+            resolved_audio = audio_path.resolve(strict=False)
+        except OSError:
+            return None
+
+        if not is_path_within_root(resolved_audio, resolved_root):
+            raise SecurityBoundaryError(
+                f"Путь к аудиофайлу вне корневой папки: {audio_path.name}"
+            )
+
+        try:
+            if audio_path.is_symlink():
+                raise SecurityBoundaryError(
+                    f"Чтение аудиофайла через симлинк запрещено: {audio_path.name}"
+                )
+        except OSError:
+            return None
+
+        if audio_path.name.startswith("._"):
+            return None
+        if audio_path.suffix.lower() not in self._audio_extensions:
+            return None
+
+        try:
+            if not resolved_audio.is_file():
+                return None
+        except OSError:
+            return None
+
+        # Если родительская папка уже есть в горячем кэше, отдаём Track без чтения SMB.
+        target_dir = resolved_audio.parent
+        rel_from_root_nfc = unicodedata.normalize(
+            "NFC",
+            os.path.relpath(resolved_audio, start=resolved_root).replace(os.sep, "/"),
+        )
+        now = time.monotonic()
+        if self._cache_ttl_sec > 0:
+            with self._lock:
+                entry = self._scan_cache.get(str(target_dir))
+                if entry is not None and entry.expires_at > now:
+                    for cached_track in entry.result.tracks:
+                        if (
+                            unicodedata.normalize("NFC", cached_track.rel_from_root)
+                            == rel_from_root_nfc
+                        ):
+                            return cached_track
+
+        built = self._build_track(resolved_root, target_dir, resolved_audio)
+        if built is None:
+            return None
+        track, _ = built
+
+        root_str = str(root)
+        with self._lock:
+            root_durations = self._duration_cache.setdefault(root_str, {})
+            root_durations[track.rel_from_root] = float(track.duration_sec)
+
+        return track
 
     def lookup_cached_duration(self, root: Path, rel_from_root: str) -> float | None:
         """Возвращает длительность трека из кэша (O(1)) строго в рамках указанного root."""

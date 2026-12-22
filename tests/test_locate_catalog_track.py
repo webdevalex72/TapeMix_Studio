@@ -7,9 +7,13 @@ import sqlite3
 import tempfile
 import unicodedata
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 import build_catalog_db
+from backend.adapters.outbound.legacy_export_tracklist import AudioMetadata
+from backend.adapters.outbound.smb_scanner import SmbAudioScanner
 from backend.application.use_cases.catalog import LocateCatalogTrack
 from backend.domain.errors import NotFoundError, SecurityBoundaryError
 from backend.domain.models import LibraryScanResult, Track
@@ -122,6 +126,45 @@ class _StubScanner:
 
     def read_duration(self, audio_path: Path) -> float:
         return 0.0
+
+
+class _StubSingleScanner:
+    """Тестовый двойник SingleFileScannerPort, фиксирующий вызовы scan_file."""
+
+    def __init__(
+        self,
+        by_rel: dict[str, Track] | None = None,
+        *,
+        blocked_rels: set[str] | None = None,
+    ) -> None:
+        self.by_rel = by_rel or {}
+        self.blocked_rels = blocked_rels or set()
+        self.scanned_files: list[str] = []
+
+    def scan_file(self, root: Path, audio_path: Path) -> Track | None:
+        rel = audio_path.relative_to(root).as_posix()
+        self.scanned_files.append(rel)
+        if rel in self.blocked_rels:
+            raise SecurityBoundaryError(f"Symlink blocked: {rel}")
+        return self.by_rel.get(rel)
+
+
+@dataclass(frozen=True)
+class _FakeAudioMeta:
+    """Минимальный набор полей AudioMetadata, читаемых в SmbAudioScanner._build_track."""
+
+    disc: str = ""
+    track: str = "01"
+    title: str = "Target"
+    artist: str = "Artist"
+    album_artist: str = ""
+    album: str = "Album"
+    year: str = "2020"
+    duration_sec: float = 123.45
+    format: str = "FLAC 16-bit/44.1 kHz"
+    bitrate_kbps: int | None = 900
+    sample_rate: int | None = 44100
+    bit_depth: int | None = 16
 
 
 class LocateCatalogTrackTests(unittest.TestCase):
@@ -263,6 +306,213 @@ class LocateCatalogTrackTests(unittest.TestCase):
         self.assertEqual(res.track, t)
         self.assertEqual(scanner.scanned_rels, [rel_dir])
         self.assertEqual(locator.calls, [])
+
+    def test_locate_uses_single_file_scanner_without_scanning_directory(self) -> None:
+        root = Path("/virtual/music")
+        rel_dir = "FAVNEW/Anette Askvik/Liberty"
+        target_rel = f"{rel_dir}/02. Liberty (Live).flac"
+        t2 = _make_track(target_rel, title="Liberty (Live)", track_no=2)
+
+        roots = _StubRoots(root, valid_dirs={rel_dir})
+        locator = _StubLocator(result="SHOULD_NOT_BE_CALLED")
+        scanner = _StubScanner({})
+        single_scanner = _StubSingleScanner(by_rel={target_rel: t2})
+
+        res = LocateCatalogTrack(
+            roots,
+            locator,
+            scanner,
+            single_scanner=single_scanner,
+        ).execute(
+            str(root),
+            rel_path="STALE/DIR",
+            folder="Wrong",
+            title="Liberty",
+            file_rel_path=target_rel,
+        )
+
+        self.assertEqual(res.rel, rel_dir)
+        self.assertEqual(res.track, t2)
+        self.assertEqual(single_scanner.scanned_files, [target_rel])
+        self.assertEqual(scanner.scanned_rels, [])
+        self.assertEqual(locator.calls, [])
+
+    def test_locate_falls_back_from_single_scanner_when_file_renamed_in_same_dir(self) -> None:
+        root = Path("/virtual/music")
+        rel_dir = "FAV/Anette Askvik/Liberty"
+        old_rel = f"{rel_dir}/01. Liberty.flac"
+        renamed = _make_track(f"{rel_dir}/01 - Liberty (Remaster).flac", title="Liberty", track_no=1)
+
+        roots = _StubRoots(root, valid_dirs={rel_dir})
+        locator = _StubLocator(result=rel_dir)
+        scanner = _StubScanner({rel_dir: (renamed,)})
+        single_scanner = _StubSingleScanner(by_rel={})
+
+        res = LocateCatalogTrack(
+            roots,
+            locator,
+            scanner,
+            single_scanner=single_scanner,
+        ).execute(
+            str(root),
+            rel_path=rel_dir,
+            folder="Liberty",
+            title="Liberty",
+            track_num="01",
+            file_rel_path=old_rel,
+        )
+
+        self.assertEqual(res.track, renamed)
+        self.assertEqual(single_scanner.scanned_files, [old_rel])
+        self.assertEqual(scanner.scanned_rels, [rel_dir])
+        self.assertEqual(locator.calls, [])
+
+    def test_locate_propagates_single_file_symlink_security_error(self) -> None:
+        root = Path("/virtual/music")
+        rel_dir = "FAV/Album"
+        link_rel = f"{rel_dir}/01. Link.flac"
+
+        roots = _StubRoots(root, valid_dirs={rel_dir})
+        locator = _StubLocator(result=rel_dir)
+        scanner = _StubScanner({})
+        single_scanner = _StubSingleScanner(blocked_rels={link_rel})
+
+        with self.assertRaises(SecurityBoundaryError):
+            LocateCatalogTrack(
+                roots,
+                locator,
+                scanner,
+                single_scanner=single_scanner,
+            ).execute(
+                str(root),
+                rel_path=rel_dir,
+                folder="Album",
+                title="Track",
+                file_rel_path=link_rel,
+            )
+
+        self.assertEqual(single_scanner.scanned_files, [link_rel])
+        self.assertEqual(scanner.scanned_rels, [])
+        self.assertEqual(locator.calls, [])
+
+
+class SmbAudioScannerSingleFileTests(unittest.TestCase):
+    """Интеграционные тесты SmbAudioScanner.scan_file на временной ФС."""
+
+    def test_scan_file_reads_only_target_file_and_updates_duration_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            music_root = Path(tmp_dir).resolve() / "Music"
+            album_dir = music_root / "FAV" / "Album"
+            album_dir.mkdir(parents=True)
+
+            target_file = album_dir / "01. Target.flac"
+            neighbor_file = album_dir / "02. Neighbor.flac"
+            appledouble_file = album_dir / "._01. Target.flac"
+            text_file = album_dir / "readme.txt"
+            for path in (target_file, neighbor_file, appledouble_file, text_file):
+                path.write_bytes(b"data")
+
+            called_paths: list[Path] = []
+
+            def spy_reader(path: Path) -> AudioMetadata | None:
+                called_paths.append(path)
+                return cast(AudioMetadata, _FakeAudioMeta(title=path.stem))
+
+            scanner = SmbAudioScanner(
+                spy_reader,
+                audio_extensions={".flac"},
+                skip_dirs={"@eadir"},
+                cache_ttl_sec=60.0,
+            )
+
+            track = scanner.scan_file(music_root, target_file)
+            assert track is not None
+            self.assertEqual(called_paths, [target_file.resolve()])
+            self.assertEqual(track.rel_from_root, "FAV/Album/01. Target.flac")
+            self.assertEqual(
+                scanner.lookup_cached_duration(music_root, track.rel_from_root),
+                123.45,
+            )
+
+            # Служебные, неподдерживаемые и отсутствующие файлы игнорируются без чтения тегов.
+            self.assertIsNone(scanner.scan_file(music_root, appledouble_file))
+            self.assertIsNone(scanner.scan_file(music_root, text_file))
+            self.assertIsNone(scanner.scan_file(music_root, album_dir / "missing.flac"))
+            self.assertEqual(called_paths, [target_file.resolve()])
+
+    def test_scan_file_reuses_directory_scan_cache_without_rereading_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            music_root = Path(tmp_dir).resolve() / "Music"
+            album_dir = music_root / "FAV" / "Album"
+            album_dir.mkdir(parents=True)
+
+            target_file = album_dir / "01. Cached.flac"
+            target_file.write_bytes(b"data")
+
+            called_paths: list[Path] = []
+
+            def spy_reader(path: Path) -> AudioMetadata | None:
+                called_paths.append(path)
+                return cast(AudioMetadata, _FakeAudioMeta(title="Cached Song"))
+
+            scanner = SmbAudioScanner(
+                spy_reader,
+                audio_extensions={".flac"},
+                skip_dirs={"@eadir"},
+                cache_ttl_sec=60.0,
+            )
+
+            scanner.scan_directory(music_root, album_dir, force=False)
+            self.assertEqual(len(called_paths), 1)
+            called_paths.clear()
+
+            track = scanner.scan_file(music_root, target_file)
+            assert track is not None
+            self.assertEqual(track.title, "Cached Song")
+            self.assertEqual(called_paths, [])
+
+    def test_scan_file_blocks_symlinks_and_paths_outside_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            base = Path(tmp_dir).resolve()
+            music_root = base / "Music"
+            album_dir = music_root / "FAV" / "Album"
+            album_dir.mkdir(parents=True)
+
+            outside_file = base / "secret.flac"
+            outside_file.write_bytes(b"secret")
+            target_file = album_dir / "01. Real.flac"
+            target_file.write_bytes(b"data")
+
+            called_paths: list[Path] = []
+
+            def spy_reader(path: Path) -> AudioMetadata | None:
+                called_paths.append(path)
+                return cast(AudioMetadata, _FakeAudioMeta())
+
+            scanner = SmbAudioScanner(
+                spy_reader,
+                audio_extensions={".flac"},
+                skip_dirs={"@eadir"},
+                cache_ttl_sec=60.0,
+            )
+
+            with self.assertRaises(SecurityBoundaryError):
+                scanner.scan_file(music_root, outside_file)
+
+            link_outside = album_dir / "02. OutsideLink.flac"
+            link_inside = album_dir / "03. InsideLink.flac"
+            try:
+                link_outside.symlink_to(outside_file)
+                link_inside.symlink_to(target_file)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"Симлинки недоступны в окружении: {exc}")
+
+            with self.assertRaises(SecurityBoundaryError):
+                scanner.scan_file(music_root, link_outside)
+            with self.assertRaises(SecurityBoundaryError):
+                scanner.scan_file(music_root, link_inside)
+
+            self.assertEqual(called_paths, [])
 
 
 class BackfillCatalogPathsTests(unittest.TestCase):
