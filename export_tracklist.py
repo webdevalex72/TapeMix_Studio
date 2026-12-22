@@ -1,13 +1,28 @@
+import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
+
 from mutagen import File as MutagenFile
 
 AUDIO_EXTS = {
     ".flac", ".dsf", ".dff", ".wav", ".aiff", ".aif",
     ".m4a", ".mp3", ".ogg", ".opus", ".ape", ".wv", ".tak", ".tta",
+}
+
+SKIP_DIRS = {
+    "@eadir",
+    "#recycle",
+    ".spotlight-v100",
+    ".trashes",
+    ".fseventsd",
+    ".appledouble",
+    "__pycache__",
+    ".git",
 }
 
 CODEC_MAP = {
@@ -43,12 +58,12 @@ def fmt_time(sec: float) -> str:
 
 
 def extract_year(val: str) -> str:
-    m = re.search(r"\b(\d{4})\b", str(val or ""))
+    m = re.search(r"\b(\d{4})\b", val or "")
     return m.group(1) if m else ""
 
 
 def sort_int(val: str) -> int:
-    m = re.match(r"^\s*(\d+)", str(val or ""))
+    m = re.match(r"^\s*(\d+)", val or "")
     return int(m.group(1)) if m else 9999
 
 
@@ -69,7 +84,7 @@ def read_text_auto(path: Path) -> str:
     return raw.decode("latin-1", errors="replace")
 
 
-def get_tag(tags, *keys, default="") -> str:
+def get_tag(tags: Any, *keys: str, default: str = "") -> str:
     if not tags:
         return default
     for k in keys:
@@ -88,9 +103,9 @@ def get_tag(tags, *keys, default="") -> str:
     return default
 
 
-def read_meta_tags(audio, path: Path) -> dict:
+def read_meta_tags(audio: Any, path: Path) -> dict[str, str]:
     tags = audio.tags or {}
-    lower_tags = {}
+    lower_tags: dict[str, Any] = {}
     if hasattr(tags, "items"):
         for k, v in tags.items():
             lower_tags[str(k).lower()] = v
@@ -137,10 +152,12 @@ def read_meta_tags(audio, path: Path) -> dict:
     }
 
 
-def extract_tech_info(audio, path: Path, duration: float) -> dict:
+def extract_tech_info(audio: Any, path: Path, duration: float) -> dict[str, Any]:
     cls_name = audio.__class__.__name__
     info = audio.info
-    size_bytes = path.stat().st_size
+    st = path.stat()
+    size_bytes = st.st_size
+    mtime = st.st_mtime
 
     if cls_name == "MP4":
         raw_codec = str(getattr(info, "codec", "") or "").lower()
@@ -199,10 +216,11 @@ def extract_tech_info(audio, path: Path, duration: float) -> dict:
         "channels": channels,
         "format": format_label,
         "size_bytes": size_bytes,
+        "mtime": mtime,
     }
 
 
-def read_audio_file(path: Path) -> tuple[dict, dict, float] | None:
+def read_audio_file(path: Path) -> tuple[dict[str, str], dict[str, Any], float] | None:
     try:
         audio = MutagenFile(path)
     except Exception as exc:
@@ -222,12 +240,12 @@ def parse_cue_time(ts: str) -> float:
     return mm * 60 + ss + ff / 75.0
 
 
-def parse_single_image_cue(cue_path: Path) -> dict | None:
+def parse_single_image_cue(cue_path: Path) -> dict[str, Any] | None:
     text = read_text_auto(cue_path)
-    file_refs = []
+    file_refs: list[str] = []
     album_meta = {"title": "", "performer": "", "year": ""}
-    tracks = []
-    current = None
+    tracks: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
 
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -299,7 +317,7 @@ def parse_single_image_cue(cue_path: Path) -> dict | None:
     }
 
 
-def match_cue_to_audio(cue: dict, audio_files: list[Path]) -> Path | None:
+def match_cue_to_audio(cue: dict[str, Any], audio_files: list[Path]) -> Path | None:
     ref_name = Path(cue["file_ref"]).name.lower()
     ref_stem = Path(cue["file_ref"]).stem.lower()
 
@@ -318,17 +336,22 @@ def build_album_entry(
     folder: Path,
     root: Path,
     album_label: str,
-    tracks: list[dict],
+    tracks: list[dict[str, Any]],
     total_size_bytes: int,
     source: str,
     album_artist_hint: str = "",
-) -> dict:
+    music_root: Path | None = None,
+) -> dict[str, Any]:
     total_sec = sum(t["duration_sec"] for t in tracks)
     album_name = next((t["album"] for t in tracks if t["album"]), folder.name)
     album_year = next((t["year"] for t in tracks if t["year"]), "")
     album_artist = album_artist_hint or next((t["artist"] for t in tracks if t["artist"]), "")
     formats = sorted({t["format"] for t in tracks if t["format"]})
-    rel_path = str(folder.relative_to(root)) if folder != root else folder.name
+
+    if music_root is not None:
+        rel_path = "" if folder == music_root else folder.relative_to(music_root).as_posix()
+    else:
+        rel_path = folder.relative_to(root).as_posix() if folder != root else folder.name
 
     return {
         "folder": album_label,
@@ -354,9 +377,13 @@ def make_track_dict(
     album: str,
     year: str,
     dur: float,
-    tech: dict,
+    tech: dict[str, Any],
     size_mb: float | None,
-) -> dict:
+    *,
+    file_rel_path: str | None = None,
+    file_size: int | None = None,
+    file_mtime: float | None = None,
+) -> dict[str, Any]:
     return {
         "disc": disc,
         "track": track_no,
@@ -373,38 +400,81 @@ def make_track_dict(
         "channels": tech["channels"],
         "format": tech["format"],
         "size_mb": size_mb,
+        "file_rel_path": file_rel_path,
+        "file_size": file_size,
+        "file_mtime": file_mtime,
     }
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Использование: python3 export_tracklist.py <путь_к_папке>")
-        sys.exit(1)
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Экспорт tracklists.json и tracklists.md из папки с музыкой"
+    )
+    parser.add_argument("target", help="Путь к папке с альбомами для сканирования")
+    parser.add_argument(
+        "--music-root",
+        help="Корневая папка Music: сохраняет rel_path и file_rel_path/file_size/file_mtime относительно неё",
+    )
+    parser.add_argument(
+        "--out-json",
+        help="Путь к выходному JSON-файлу (по умолчанию ./tracklists.json)",
+    )
+    parser.add_argument(
+        "--out-md",
+        help="Путь к выходному Markdown-файлу (по умолчанию ./tracklists.md)",
+    )
+    return parser.parse_args()
 
-    root = Path(sys.argv[1]).expanduser().resolve()
+
+def main() -> None:
+    args = parse_args()
+    root = Path(args.target).expanduser().resolve()
     if not root.is_dir():
         print(f"Папка не найдена: {root}", file=sys.stderr)
         sys.exit(1)
 
+    music_root: Path | None = None
+    if args.music_root:
+        music_root = Path(args.music_root).expanduser().resolve()
+        if not music_root.is_dir():
+            print(f"Корневая папка Music не найдена: {music_root}", file=sys.stderr)
+            sys.exit(1)
+        try:
+            root.relative_to(music_root)
+        except ValueError:
+            print(
+                f"Ошибка: папка {root} не находится внутри --music-root {music_root}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
     by_folder_audio: dict[Path, list[Path]] = defaultdict(list)
     by_folder_cues: dict[Path, list[Path]] = defaultdict(list)
 
-    for p in sorted(root.rglob("*")):
-        if not p.is_file() or p.name.startswith("._"):
-            continue
-        ext = p.suffix.lower()
-        if ext in AUDIO_EXTS:
-            by_folder_audio[p.parent].append(p)
-        elif ext == ".cue":
-            by_folder_cues[p.parent].append(p)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(
+            d for d in dirnames if d.lower() not in SKIP_DIRS and not d.startswith(".")
+        )
+        folder = Path(dirpath)
+        for name in sorted(filenames):
+            if name.startswith("._") or name.startswith("."):
+                continue
+            p = folder / name
+            if p.is_symlink():
+                continue
+            ext = p.suffix.lower()
+            if ext in AUDIO_EXTS:
+                by_folder_audio[folder].append(p)
+            elif ext == ".cue":
+                by_folder_cues[folder].append(p)
 
-    result = []
+    result: list[dict[str, Any]] = []
     skipped = 0
 
     for folder, audio_files in sorted(by_folder_audio.items()):
         audio_files.sort(key=lambda x: x.name.lower())
 
-        cue_map: dict[Path, dict] = {}
+        cue_map: dict[Path, dict[str, Any]] = {}
         for cue_path in by_folder_cues.get(folder, []):
             try:
                 parsed = parse_single_image_cue(cue_path)
@@ -417,7 +487,8 @@ def main():
             if matched and matched not in cue_map:
                 cue_map[matched] = parsed
 
-        # Обрабатываем образы с .cue
+        # Обрабатываем однофайловые образы с .cue:
+        # file_rel_path намеренно оставляем None, чтобы не подставить целый образ вместо трека.
         for img_path, cue in sorted(cue_map.items(), key=lambda kv: kv[0].name.lower()):
             res = read_audio_file(img_path)
             if not res:
@@ -429,7 +500,7 @@ def main():
             alb_year = cmeta["year"] or meta["year"]
             alb_artist = cmeta["performer"] or meta["album_artist"] or meta["artist"]
 
-            tracks = []
+            tracks: list[dict[str, Any]] = []
             cue_tracks = cue["tracks"]
             for i, ct in enumerate(cue_tracks):
                 start = ct["index01"]
@@ -459,36 +530,42 @@ def main():
                     total_size_bytes=tech["size_bytes"],
                     source="cue",
                     album_artist_hint=alb_artist,
+                    music_root=music_root,
                 )
             )
 
         # Оставшиеся файлы читаем как обычные потрековые альбомы
         plain_files = [f for f in audio_files if f not in cue_map]
         if plain_files:
-            loaded = []
+            loaded: list[tuple[Path, dict[str, str], dict[str, Any], float]] = []
             for f in plain_files:
                 res = read_audio_file(f)
                 if not res:
                     skipped += 1
                     continue
                 meta, tech, dur = res
-                loaded.append((f.name, meta, tech, dur))
+                loaded.append((f, meta, tech, dur))
 
             if loaded:
                 loaded.sort(
                     key=lambda item: (
                         sort_int(item[1]["disc"]),
                         sort_int(item[1]["track"]),
-                        item[0].lower(),
+                        item[0].name.lower(),
                     )
                 )
                 tracks = []
                 total_bytes = 0
                 album_artist_hint = ""
-                for _, meta, tech, dur in loaded:
+                for f_path, meta, tech, dur in loaded:
                     total_bytes += tech["size_bytes"]
                     if not album_artist_hint and meta["album_artist"]:
                         album_artist_hint = meta["album_artist"]
+                    file_rel = (
+                        f_path.relative_to(music_root).as_posix()
+                        if music_root is not None
+                        else None
+                    )
                     tracks.append(
                         make_track_dict(
                             disc=meta["disc"],
@@ -500,6 +577,9 @@ def main():
                             dur=dur,
                             tech=tech,
                             size_mb=round(tech["size_bytes"] / (1024 * 1024), 2),
+                            file_rel_path=file_rel,
+                            file_size=tech["size_bytes"],
+                            file_mtime=tech["mtime"],
                         )
                     )
 
@@ -512,12 +592,13 @@ def main():
                         total_size_bytes=total_bytes,
                         source="tracks",
                         album_artist_hint=album_artist_hint,
+                        music_root=music_root,
                     )
                 )
 
     result.sort(key=lambda a: (sort_int(a["year"]), a["rel_path"].lower()))
 
-    md_lines = []
+    md_lines: list[str] = []
     for alb in result:
         header = f"## {alb['album']}" + (f" ({alb['year']})" if alb["year"] else "")
         fmt_str = ", ".join(alb["formats"]) if alb["formats"] else "—"
@@ -545,8 +626,11 @@ def main():
                 md_lines.append(f"| {num} | {art} | {ttl} | {t['duration']} |")
         md_lines.append("")
 
-    out_json = Path.cwd() / "tracklists.json"
-    out_md = Path.cwd() / "tracklists.md"
+    out_json = Path(args.out_json).expanduser() if args.out_json else Path.cwd() / "tracklists.json"
+    out_md = Path(args.out_md).expanduser() if args.out_md else Path.cwd() / "tracklists.md"
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_md.parent.mkdir(parents=True, exist_ok=True)
+
     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     out_md.write_text("\n".join(md_lines), encoding="utf-8")
 

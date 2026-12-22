@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Sequence
 from pathlib import PurePosixPath
 
@@ -16,10 +18,10 @@ from backend.application.ports import (
     MusicRootPort,
     ReleaseDirLocatorPort,
 )
-from backend.domain.errors import NotFoundError
+from backend.domain.errors import NotFoundError, SecurityBoundaryError
 from backend.domain.m3u_rules import estimate_total_duration
 from backend.domain.matcher import match_entries
-from backend.domain.models import CatalogStatus, CatalogTrack, ParsedEntry
+from backend.domain.models import CatalogStatus, CatalogTrack, ParsedEntry, Track
 from backend.domain.parser import parse_single_block
 from backend.domain.text_norm import (
     fmt_time,
@@ -28,6 +30,35 @@ from backend.domain.text_norm import (
     parse_disc_track,
     parse_track_no,
 )
+
+_WIN_DRIVE_RE = re.compile(r"^[a-zA-Z]:")
+
+
+def _validate_file_rel_path(raw_path: str) -> str:
+    """
+    Синтаксически проверяет относительный путь `file_rel_path` без обращения к ФС,
+    чтобы Use Case оставался полностью чистым и тестировался в памяти.
+    """
+    if "\x00" in raw_path:
+        raise SecurityBoundaryError("Недопустимый нулевой байт в пути file_rel_path.")
+    normalized = raw_path.replace("\\", "/").strip()
+    if not normalized:
+        return ""
+    if _WIN_DRIVE_RE.match(normalized) or normalized.startswith("/"):
+        raise SecurityBoundaryError(
+            f"Ожидался относительный путь внутри корня Music: {raw_path}"
+        )
+    parts = [part for part in normalized.split("/") if part not in ("", ".")]
+    if not parts or any(part == ".." for part in parts):
+        raise SecurityBoundaryError(
+            f"Выход за пределы корня Music запрещён: {raw_path}"
+        )
+    return "/".join(parts)
+
+
+def _norm_rel_key(rel_path: str) -> str:
+    """Нормализует путь (включая macOS NFD -> NFC) для точного сравнения."""
+    return unicodedata.normalize("NFC", rel_path.replace("\\", "/").strip("/"))
 
 
 class GetCatalogStatus:
@@ -222,10 +253,28 @@ class ResolveTracklist:
         )
 
 
+def _find_exact_track_by_rel(tracks: Sequence[Track], norm_file_rel: str) -> Track | None:
+    target_key = _norm_rel_key(norm_file_rel)
+    for track in tracks:
+        if _norm_rel_key(track.rel_from_root) == target_key:
+            return track
+    return None
+
+
 class LocateCatalogTrack:
     """
     Находит реальный аудиофайл на диске для записи из music_catalog.db,
     чтобы кнопку «+ A / + B» можно было сразу использовать для сборки .m3u.
+
+    Порядок поиска (Шаг 7A / ADR-001):
+      1. Если задан `file_rel_path`: валидируем путь, проверяем родительскую папку
+         через `roots.resolve_subdir` (без обхода сети через `locator`) и ищем
+         точное совпадение по `rel_from_root` (с NFC/NFD-нормализацией).
+      2. Если файл переименован внутри той же папки — пытаемся сопоставить трек
+         через `match_entries`.
+      3. Если `file_rel_path` отсутствует или папка была перенесена (`NotFoundError`) —
+         используем fallback через `locator.find_release_dir(rel_path, folder)`.
+      Нарушения безопасности (`SecurityBoundaryError`) никогда не подавляются.
     """
 
     def __init__(
@@ -237,6 +286,28 @@ class LocateCatalogTrack:
         self._roots = roots
         self._locator = locator
         self._scanner = scanner
+
+    def _build_entry(
+        self,
+        *,
+        folder: str,
+        artist: str,
+        album: str,
+        title: str,
+        track_num: str,
+        disc: str,
+    ) -> ParsedEntry:
+        d_no, t_no = parse_disc_track(track_num)
+        if d_no is None and disc:
+            d_no = parse_track_no(disc)
+        return ParsedEntry(
+            raw=f"{artist} — {title}".strip(" —"),
+            album_hint=(folder or album).strip(),
+            disc_hint=d_no,
+            track_hint=t_no,
+            title_hint=title.strip(),
+            artist_hint=artist.strip(),
+        )
 
     def execute(
         self,
@@ -252,15 +323,40 @@ class LocateCatalogTrack:
         file_rel_path: str | None = None,
     ) -> LocatedTrackResult:
         root_path = self._roots.resolve_root(raw_root)
+        entry = self._build_entry(
+            folder=folder,
+            artist=artist,
+            album=album,
+            title=title,
+            track_num=track_num,
+            disc=disc,
+        )
 
-        # Задел по ADR-001: если в БД уже записан точный file_rel_path,
-        # берём его родительскую папку как подсказку без обхода сети.
+        tried_dir_key: str | None = None
+        if file_rel_path is not None and file_rel_path.strip():
+            norm_file_rel = _validate_file_rel_path(file_rel_path)
+            parent_obj = PurePosixPath(norm_file_rel).parent
+            direct_dir_rel = "" if str(parent_obj) in ("", ".") else str(parent_obj)
+            tried_dir_key = _norm_rel_key(direct_dir_rel)
+
+            try:
+                target = self._roots.resolve_subdir(root_path, direct_dir_rel)
+            except NotFoundError:
+                target = None
+
+            if target is not None:
+                scanned = self._scanner.scan_directory(root_path, target, force=False)
+                exact = _find_exact_track_by_rel(scanned.tracks, norm_file_rel)
+                if exact is not None:
+                    return LocatedTrackResult(rel=direct_dir_rel, track=exact)
+
+                # Если файл внутри той же папки переименовали — пробуем сматчить по тегам.
+                matched_in_dir = match_entries([entry], scanned.tracks, side_prefix="cat")[0]
+                if matched_in_dir.track is not None:
+                    return LocatedTrackResult(rel=direct_dir_rel, track=matched_in_dir.track)
+
+        # Fallback для старой БД (file_rel_path=None) или после переноса папки релиза.
         eff_rel_path = (rel_path or "").strip().strip("/")
-        if not eff_rel_path and file_rel_path:
-            parent = PurePosixPath(file_rel_path.replace("\\", "/").strip("/")).parent
-            if str(parent) not in ("", "."):
-                eff_rel_path = str(parent)
-
         candidate_rel = self._locator.find_release_dir(
             root_path,
             rel_path=eff_rel_path,
@@ -268,24 +364,16 @@ class LocateCatalogTrack:
         )
         if not candidate_rel:
             raise NotFoundError(
-                f"Папка релиза не найдена на диске: {eff_rel_path or folder}"
+                f"Папка релиза не найдена на диске: {eff_rel_path or folder or file_rel_path}"
+            )
+
+        if tried_dir_key is not None and _norm_rel_key(candidate_rel) == tried_dir_key:
+            raise NotFoundError(
+                f"Трек «{title}» не найден в папке «{candidate_rel}»."
             )
 
         target = self._roots.resolve_subdir(root_path, candidate_rel)
         scanned = self._scanner.scan_directory(root_path, target, force=False)
-
-        d_no, t_no = parse_disc_track(track_num)
-        if d_no is None and disc:
-            d_no = parse_track_no(disc)
-
-        entry = ParsedEntry(
-            raw=f"{artist} — {title}".strip(" —"),
-            album_hint=(folder or album).strip(),
-            disc_hint=d_no,
-            track_hint=t_no,
-            title_hint=title.strip(),
-            artist_hint=artist.strip(),
-        )
         matched = match_entries([entry], scanned.tracks, side_prefix="cat")[0]
         if matched.track is None:
             raise NotFoundError(
