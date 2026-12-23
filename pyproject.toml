@@ -1,0 +1,41 @@
+[project]
+name = "tapemix-studio"
+version = "2.0.0"
+description = "Local web app and CLI tools for cassette tape playlists and SQLite FTS5 music catalog"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.136.3",
+    "uvicorn==0.48.0",
+    "mutagen==1.48.1",
+    "pydantic==2.13.4",
+]
+
+
+[tool.uv]
+# Приложение, а не библиотека: сам проект не собирается и не ставится внутрь venv
+package = false
+
+
+# Точная заморозка транзитивных зависимостей из рабочего среза Python 3.13.7
+# (exceptiongroup не нужен на Python >= 3.11; colorama ставится только на Windows)
+constraint-dependencies = [
+    "annotated-doc==0.0.4",
+    "annotated-types==0.7.0",
+    "anyio==4.9.0",
+    "click==8.4.1",
+    "colorama==0.4.6",
+    "h11==0.16.0",
+    "idna==3.10",
+    "pydantic-core==2.46.4",
+    "sniffio==1.3.1",
+    "starlette==1.2.0",
+    "typing-extensions==4.15.0",
+    "typing-inspection==0.4.2",
+]
+  [tool.ruff]
+  target-version = "py313"
+  line-length = 88
+
+  [tool.ruff.lint]
+  select = ["E", "W", "F", "I", "UP", "B"]
+  

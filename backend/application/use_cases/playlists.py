@@ -40,7 +40,8 @@ def _build_casefold_lookup(
 
 
 class ScanPlaylists:
-    """Находит существующие файлы плейлистов внутри корня Music и сверяет их с MiniDLNA."""
+    """Находит существующие файлы плейлистов внутри корня Music
+    и сверяет их с MiniDLNA."""
 
     def __init__(
         self,
